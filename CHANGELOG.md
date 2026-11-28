@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Single DNS provider builds now use lego's own build tags (e.g.
+  `-tags lego_dnslight,lego_dns_httpreq`); the old `lego_httpreq` style tags
+  still work for now
+
 ## 2.11.0 - 2026-11-24
 
 - Show tailscale's internal logs at debug level

@@ -7,10 +7,13 @@ lego library it uses. This can, however, cause it to take a while to build
 and increase the size of the final binary.
 
 If you know in advance you will only use a single DNS provider, you can use
-build tags to include only support for that provider in the binary. For example
-to support only the `httpreq` provider you can build with
-`go build -tags lego_httpreq`. See the [legotapas](https://github.com/csmith/legotapas) project for more
-info.
+lego's build tags to include only support for that provider in the binary:
+add `lego_dnslight` and `lego_dns_<provider>`, where `<provider>` is the name
+you pass to `--dns-provider`. For example to support only the `httpreq`
+provider you can build with `go build -tags lego_dnslight,lego_dns_httpreq`.
+You can include more than one provider by adding more `lego_dns_` tags. See
+lego's [conditional DNS build](https://go-acme.github.io/lego/advanced/tips/#conditional-dns-build)
+docs for more info.
 
 ## Frontends
 
