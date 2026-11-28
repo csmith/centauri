@@ -19,15 +19,19 @@ const (
 	BlockedDial BlockReason = "dial"
 	// BlockedUnsanitised means a request's headers hadn't been sanitised.
 	BlockedUnsanitised BlockReason = "unsanitised"
+	// BlockedTarget means a request's URL wasn't to an upstream of the request's route.
+	BlockedTarget BlockReason = "target"
 )
 
-// ErrUnsanitised is returned by the upstream transport for requests whose headers haven't been
-// sanitised.
-var ErrUnsanitised = errors.New("request to upstream without sanitised headers blocked")
+var (
+	// ErrUnsanitised indicates a request's headers hadn't been sanitised.
+	ErrUnsanitised = errors.New("request to upstream without sanitised headers blocked")
+	// ErrTargetNotAllowed indicates a request's URL wasn't to an upstream of the request's route.
+	ErrTargetNotAllowed = errors.New("request to non-upstream address blocked")
+)
 
-// SECURITY INVARIANT: every request to an upstream, including on_error fetches and the redirects
-// they follow, is made with an upstreamTransport. It refuses requests that haven't been through
-// header sanitising, and connects using an AllowlistDialer.
+// SECURITY INVARIANT: every request to an upstream is made with an upstreamTransport, which only
+// sends sanitised requests to the upstreams of the route they were routed with.
 type upstreamTransport struct {
 	next    http.RoundTripper
 	onBlock func(BlockReason)
@@ -58,15 +62,30 @@ func newUpstreamTransport(onBlock func(BlockReason)) *upstreamTransport {
 func (t *upstreamTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !isSanitised(req.Context()) {
 		slog.Error("Blocked request to upstream without sanitised headers", "host", req.Host, "upstream", req.URL.Host)
-		if t.onBlock != nil {
-			t.onBlock(BlockedUnsanitised)
-		}
-		if req.Body != nil {
-			_ = req.Body.Close()
-		}
-		return nil, ErrUnsanitised
+		return nil, t.block(req, BlockedUnsanitised, ErrUnsanitised)
 	}
+
+	if req.URL.Scheme != "http" || req.URL.User != nil || !DecisionFromContext(req.Context()).allowsDial(req.URL.Host) {
+		slog.Error(
+			"Blocked request to an address that is not a configured upstream",
+			"host", req.Host,
+			"scheme", req.URL.Scheme,
+			"upstream", req.URL.Host,
+		)
+		return nil, t.block(req, BlockedTarget, ErrTargetNotAllowed)
+	}
+
 	return t.next.RoundTrip(req)
+}
+
+func (t *upstreamTransport) block(req *http.Request, reason BlockReason, err error) error {
+	if t.onBlock != nil {
+		t.onBlock(reason)
+	}
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return err
 }
 
 // ErrDialNotAllowed is returned by AllowlistDialer when asked to connect to an address its policy

@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -196,25 +197,62 @@ func Test_upstreamTransport_sendsSanitisedRequestsToUpstream(t *testing.T) {
 	assert.Equal(t, http.StatusOK, response.StatusCode)
 }
 
-func Test_upstreamTransport_reportsBlockedDials(t *testing.T) {
+// sanitisedRequest creates a GET request for target, routed with route and marked as sanitised.
+func sanitisedRequest(t *testing.T, route *Route, target string) *http.Request {
+	request, err := http.NewRequestWithContext(
+		withSanitised(routedContext(t.Context(), route)),
+		http.MethodGet,
+		target,
+		nil,
+	)
+	require.NoError(t, err)
+	return request
+}
+
+func Test_upstreamTransport_refusesRequestsNotToRoutesUpstream(t *testing.T) {
 	var blocked []BlockReason
 	transport := newUpstreamTransport(func(reason BlockReason) { blocked = append(blocked, reason) })
 
 	route := &Route{Upstreams: []Upstream{{Host: "upstream:8080"}}}
-	request, err := http.NewRequestWithContext(
-		withSanitised(routedContext(t.Context(), route)),
-		http.MethodGet,
+	for _, target := range []string{
 		"http://other:8080/",
-		nil,
+		"https://upstream:8080/",
+		"http://user:pass@upstream:8080/",
+	} {
+		response, err := transport.RoundTrip(sanitisedRequest(t, route, target))
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		require.ErrorIs(t, err, ErrTargetNotAllowed, target)
+	}
+	assert.Equal(t, []BlockReason{BlockedTarget, BlockedTarget, BlockedTarget}, blocked)
+}
+
+func Test_upstreamTransport_refusesPooledConnectionsToOtherRoutesUpstreams(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer server.Close()
+
+	var blocked []BlockReason
+	transport := newUpstreamTransport(func(reason BlockReason) { blocked = append(blocked, reason) })
+
+	response, err := transport.RoundTrip(
+		sanitisedRequest(t, &Route{Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}, server.URL),
 	)
 	require.NoError(t, err)
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
 
-	response, err := transport.RoundTrip(request)
+	response, err = transport.RoundTrip(
+		sanitisedRequest(t, &Route{Upstreams: []Upstream{{Host: "other.invalid:80"}}}, server.URL),
+	)
 	if response != nil {
 		_ = response.Body.Close()
 	}
-	require.ErrorIs(t, err, ErrDialNotAllowed)
-	assert.Equal(t, []BlockReason{BlockedDial}, blocked)
+
+	require.ErrorIs(t, err, ErrTargetNotAllowed)
+	assert.Equal(t, int32(1), hits.Load())
+	assert.Equal(t, []BlockReason{BlockedTarget}, blocked)
 }
 
 func Test_Rewriter_errorClientUsesUpstreamTransport(t *testing.T) {

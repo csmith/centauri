@@ -159,6 +159,7 @@ func Test_Recorder_TracksBlockedUpstreams(t *testing.T) {
 # HELP centauri_upstream_blocked_total The total number of requests or connections to upstreams that were refused
 # TYPE centauri_upstream_blocked_total counter
 centauri_upstream_blocked_total{reason="dial"} 2
+centauri_upstream_blocked_total{reason="target"} 0
 centauri_upstream_blocked_total{reason="unsanitised"} 0
 `
 

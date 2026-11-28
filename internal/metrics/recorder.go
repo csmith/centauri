@@ -44,7 +44,7 @@ func NewRecorder() *Recorder {
 			[]string{"reason"},
 		),
 	}
-	for _, reason := range []proxy.BlockReason{proxy.BlockedDial, proxy.BlockedUnsanitised} {
+	for _, reason := range []proxy.BlockReason{proxy.BlockedDial, proxy.BlockedTarget, proxy.BlockedUnsanitised} {
 		r.blockedUpstream.WithLabelValues(string(reason))
 	}
 	r.registerMetrics()

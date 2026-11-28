@@ -20,7 +20,8 @@ The following Centauri-specific metrics are exported:
   upstreams that Centauri refused. This should always be zero; anything else
   indicates a bug, and each occurrence is also logged as an error. Labels:
     - `reason`: `dial` if the connection wasn't to a configured upstream;
-      `unsanitised` if the request hadn't had client-supplied headers removed.
+      `target` if the request wasn't to a configured upstream; `unsanitised` if
+      the request hadn't had client-supplied headers removed.
 
 In addition, the built-in Prometheus collectors for Go and process specific
 metrics are enabled.
