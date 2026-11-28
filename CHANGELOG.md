@@ -5,6 +5,8 @@
 - Single DNS provider builds now use lego's own build tags (e.g.
   `-tags lego_dnslight,lego_dns_httpreq`); the old `lego_httpreq` style tags
   still work for now
+- Fix the saved ACME account being reused after changing the ACME directory,
+  and changes to the ACME email being ignored
 
 ## 2.11.0 - 2026-11-24
 

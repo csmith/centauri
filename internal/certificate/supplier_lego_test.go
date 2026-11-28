@@ -2,12 +2,14 @@ package certificate
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -73,19 +75,32 @@ func Test_acmeUser_load_restoresSavedKey(t *testing.T) {
 }
 
 type fakeRegistrar struct {
-	res     *acme.ExtendedAccount
-	err     error
-	opts    registration.RegisterOptions
-	eabOpts registration.RegisterEABOptions
+	res        *acme.ExtendedAccount
+	err        error
+	opts       registration.RegisterOptions
+	eabOpts    registration.RegisterEABOptions
+	registered bool
+	updated    bool
 }
 
 func (f *fakeRegistrar) Register(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error) {
 	f.opts = options
+	f.registered = true
 	return f.res, f.err
 }
 
 func (f *fakeRegistrar) RegisterWithExternalAccountBinding(ctx context.Context, options registration.RegisterEABOptions) (*acme.ExtendedAccount, error) {
 	f.eabOpts = options
+	f.registered = true
+	return f.res, f.err
+}
+
+func (f *fakeRegistrar) UpdateRegistration(
+	ctx context.Context,
+	options registration.RegisterOptions,
+) (*acme.ExtendedAccount, error) {
+	f.opts = options
+	f.updated = true
 	return f.res, f.err
 }
 
@@ -112,15 +127,15 @@ func Test_acmeUser_registerAndSave_updatesRegistrationResource(t *testing.T) {
 	assert.Equal(t, r.res.Location, user.GetRegistration().Location)
 }
 
-func Test_acmeUser_registerAndSave_leavesAccountUnsetIfSaveFails(t *testing.T) {
+func Test_acmeUser_registerAndSave_keepsAccountIfSaveFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "user.json")
 	r := &fakeRegistrar{
 		res: &acme.ExtendedAccount{Location: "https://example.com/acme/reg/1"},
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	user := &acmeUser{key: privateKey}
-	require.Error(t, user.registerAndSave(t.Context(), r, path))
-	assert.Nil(t, user.account)
+	require.NoError(t, user.registerAndSave(t.Context(), r, path))
+	assert.Equal(t, r.res, user.GetRegistration())
 }
 
 func Test_acmeUser_registerAndSave_writesDetailsToDisk(t *testing.T) {
@@ -131,14 +146,111 @@ func Test_acmeUser_registerAndSave_writesDetailsToDisk(t *testing.T) {
 
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	user := &acmeUser{
-		email: "test@example.com",
-		key:   privateKey,
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+		key:       privateKey,
 	}
 	require.NoError(t, user.registerAndSave(t.Context(), r, path))
 
-	newUser := &acmeUser{}
+	newUser := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
 	require.NoError(t, newUser.load(path))
 	assert.Equal(t, user, newUser)
+}
+
+// savedAccount saves a registered account for the given email and directory, returning its path and key.
+func savedAccount(t *testing.T, email, directory string) (string, crypto.Signer) {
+	path := filepath.Join(t.TempDir(), "user.json")
+	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	user := &acmeUser{email: email, directory: directory, key: privateKey}
+	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"}}
+	require.NoError(t, user.registerAndSave(t.Context(), r, path))
+	return path, privateKey
+}
+
+func Test_acmeUser_ensureAccount_keepsAccountForSameDirectoryAndEmail(t *testing.T) {
+	path, _ := savedAccount(t, "test@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{err: errors.New("should not be called")}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.False(t, r.registered)
+	assert.False(t, r.updated)
+	assert.Equal(t, "https://ca.example.com/acme/reg/1", user.GetRegistration().Location)
+}
+
+func Test_acmeUser_ensureAccount_registersWithSameKeyWhenDirectoryChanges(t *testing.T) {
+	path, key := savedAccount(t, "test@example.com", "https://staging.example.com/directory")
+
+	user := &acmeUser{email: "test@example.com", directory: "https://prod.example.com/directory"}
+	require.NoError(t, user.load(path))
+	assert.Nil(t, user.GetRegistration())
+	assert.Equal(t, key, user.GetPrivateKey())
+
+	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://prod.example.com/acme/reg/2"}}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.True(t, r.registered)
+	assert.Equal(t, "https://prod.example.com/acme/reg/2", user.GetRegistration().Location)
+
+	reloaded := &acmeUser{email: "test@example.com", directory: "https://prod.example.com/directory"}
+	require.NoError(t, reloaded.load(path))
+	require.NotNil(t, reloaded.GetRegistration())
+	assert.Equal(t, "https://prod.example.com/acme/reg/2", reloaded.GetRegistration().Location)
+}
+
+func Test_acmeUser_ensureAccount_keepsAccountAndSavesDirectoryWhenSavedDirectoryIsUnknown(t *testing.T) {
+	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	legacy, err := json.Marshal(map[string]any{
+		"email":        "test@example.com",
+		"registration": map[string]string{"uri": "https://old.example.com/reg/1"},
+		"key":          string(certcrypto.PEMEncode(privateKey)),
+	})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "user.json")
+	require.NoError(t, os.WriteFile(path, legacy, 0600))
+
+	user := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{err: errors.New("should not be called")}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.False(t, r.registered)
+	assert.False(t, r.updated)
+	assert.Equal(t, "https://old.example.com/reg/1", user.GetRegistration().Location)
+
+	reloaded := &acmeUser{email: "test@example.com", directory: "https://other.example.com/directory"}
+	require.NoError(t, reloaded.load(path))
+	assert.Nil(t, reloaded.GetRegistration())
+}
+
+func Test_acmeUser_ensureAccount_updatesContactWhenEmailChanges(t *testing.T) {
+	path, _ := savedAccount(t, "old@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	require.NoError(t, user.load(path))
+	assert.Equal(t, "new@example.com", user.GetEmail())
+
+	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"}}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.True(t, r.updated)
+	assert.False(t, r.registered)
+
+	r = &fakeRegistrar{err: errors.New("should not be called")}
+	reloaded := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	require.NoError(t, reloaded.load(path))
+	require.NoError(t, reloaded.ensureAccount(t.Context(), r, path))
+	assert.False(t, r.updated)
+}
+
+func Test_acmeUser_ensureAccount_errorsIfUpdateFails(t *testing.T) {
+	path, _ := savedAccount(t, "old@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{err: errors.New("denied")}
+	assert.Error(t, user.ensureAccount(t.Context(), r, path))
 }
 
 func Test_acmeUser_registerAndSave_callsRegisterWithEabBindingWhenEabCredentialsConfigured(t *testing.T) {

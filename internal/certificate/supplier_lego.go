@@ -36,6 +36,7 @@ import (
 type registrar interface {
 	Register(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error)
 	RegisterWithExternalAccountBinding(ctx context.Context, options registration.RegisterEABOptions) (*acme.ExtendedAccount, error)
+	UpdateRegistration(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error)
 }
 
 // certifier is the surface we use to interact with lego's certificate issuance API.
@@ -108,9 +109,10 @@ func NewLegoSupplier(config *LegoSupplierConfig) (*LegoSupplier, error) {
 	}
 
 	user := &acmeUser{
-		email:   config.Email,
-		eabKid:  config.ExternalAccountKid,
-		eabHmac: config.ExternalAccountHmac,
+		email:     config.Email,
+		directory: config.DirUrl,
+		eabKid:    config.ExternalAccountKid,
+		eabHmac:   config.ExternalAccountHmac,
 	}
 	if err := user.load(config.Path); err != nil {
 		return nil, err
@@ -180,10 +182,8 @@ func (s *LegoSupplier) Connect(ctx context.Context) error {
 		return err
 	}
 
-	if s.user.account == nil {
-		if err = s.user.registerAndSave(ctx, client.Registration, s.config.Path); err != nil {
-			return err
-		}
+	if err = s.user.ensureAccount(ctx, client.Registration, s.config.Path); err != nil {
+		return err
 	}
 
 	s.certifierMutex.Lock()
@@ -376,16 +376,21 @@ func (s *LegoSupplier) currentCertifier() (certifier, error) {
 
 // acmeUser implements the User interface required by lego for account registration.
 type acmeUser struct {
-	email   string
-	account *acme.ExtendedAccount
-	key     crypto.Signer
-	eabKid  string
-	eabHmac string
+	email     string
+	directory string
+	account   *acme.ExtendedAccount
+	key       crypto.Signer
+	eabKid    string
+	eabHmac   string
+
+	savedEmail     string
+	savedDirectory string
 }
 
 // savedUser is the on-disk representation of an acmeUser, compatible with the legacy lego v4 format.
 type savedUser struct {
 	Email        string `json:"email"`
+	Directory    string `json:"directory,omitempty"`
 	Registration struct {
 		Body acme.Account `json:"body"`
 		URI  string       `json:"uri,omitempty"`
@@ -436,12 +441,40 @@ func (a *acmeUser) load(path string) error {
 		return fmt.Errorf("unable to decode saved user private key: %w", err)
 	}
 
-	a.email = saved.Email
+	a.key = key
+	a.savedEmail = saved.Email
+	a.savedDirectory = saved.Directory
+
+	if saved.Directory != "" && saved.Directory != a.directory {
+		slog.Info(
+			"Saved ACME account is for a different directory, registering a new one with the same key",
+			"saved", saved.Directory,
+			"configured", a.directory,
+		)
+		return nil
+	}
+
 	a.account = &acme.ExtendedAccount{
 		Account:  saved.Registration.Body,
 		Location: saved.Registration.URI,
 	}
-	a.key = key
+	return nil
+}
+
+func (a *acmeUser) ensureAccount(ctx context.Context, registrar registrar, path string) error {
+	switch {
+	case a.account == nil:
+		return a.registerAndSave(ctx, registrar, path)
+	case a.savedEmail != a.email:
+		slog.Info("Updating ACME account contact address", "email", a.email)
+		account, err := registrar.UpdateRegistration(ctx, registration.RegisterOptions{TermsOfServiceAgreed: true})
+		if err != nil {
+			return fmt.Errorf("unable to update account: %w", err)
+		}
+		a.use(path, account)
+	case a.savedDirectory == "":
+		a.use(path, a.account)
+	}
 	return nil
 }
 
@@ -474,14 +507,30 @@ func (a *acmeUser) registerAndSave(ctx context.Context, registrar registrar, pat
 		return fmt.Errorf("unable to register new account: %w", err)
 	}
 
+	a.use(path, account)
+	return nil
+}
+
+// use switches to the given account and saves it to path. A failed save is logged, and the account is still used.
+func (a *acmeUser) use(path string, account *acme.ExtendedAccount) {
+	a.account = account
+	a.savedEmail = a.email
+	a.savedDirectory = a.directory
+	if err := a.save(path); err != nil {
+		slog.Error("Unable to save ACME account, a new one will be registered after a restart", "error", err)
+	}
+}
+
+func (a *acmeUser) save(path string) error {
 	b, err := json.Marshal(savedUser{
-		Email: a.email,
+		Email:     a.email,
+		Directory: a.directory,
 		Registration: struct {
 			Body acme.Account "json:\"body\""
 			URI  string       "json:\"uri,omitempty\""
 		}{
-			Body: account.Account,
-			URI:  account.Location,
+			Body: a.account.Account,
+			URI:  a.account.Location,
 		},
 		Key: string(certcrypto.PEMEncode(a.key)),
 	})
@@ -489,13 +538,9 @@ func (a *acmeUser) registerAndSave(ctx context.Context, registrar registrar, pat
 		return fmt.Errorf("unable to serialize user data: %w", err)
 	}
 
-	// Only keep the account once it's saved, so a failed save is retried with a fresh registration
-	// instead of leaving an account that's lost on restart.
 	if err := os.WriteFile(path, b, 0600); err != nil {
 		return fmt.Errorf("unable to save user data: %w", err)
 	}
-
-	a.account = account
 	return nil
 }
 
