@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -560,5 +562,99 @@ func Test_Manager_MonitorCertificates_checksPeriodicallyUntilCancelled(t *testin
 		}
 
 		assert.Equal(t, "example.com", certManager.subject)
+	})
+}
+
+// recordingCertManager records the subject of each GetCertificate call. Subjects in block wait
+// for their channel to be closed, and subjects in fail return an error.
+type recordingCertManager struct {
+	block map[string]chan struct{}
+	fail  map[string]bool
+
+	mutex sync.Mutex
+	calls []string
+}
+
+func (r *recordingCertManager) GetCertificate(
+	_ context.Context,
+	_ string,
+	subject string,
+	_ []string,
+) (*tls.Certificate, error) {
+	r.mutex.Lock()
+	r.calls = append(r.calls, subject)
+	r.mutex.Unlock()
+
+	if ch, ok := r.block[subject]; ok {
+		<-ch
+	}
+	if r.fail[subject] {
+		return nil, errors.New("validation failed")
+	}
+	return dummyCert, nil
+}
+
+func (r *recordingCertManager) GetExistingCertificate(string, string, []string) (*tls.Certificate, error) {
+	return nil, nil
+}
+
+func (r *recordingCertManager) Calls() []string {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return slices.Clone(r.calls)
+}
+
+func Test_Manager_CheckCertificates_skipsRoutesRemovedDuringCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		certManager := &recordingCertManager{block: map[string]chan struct{}{"a.com": release}}
+		manager := NewManager(certManager)
+
+		_ = manager.SetRoutes(
+			t.Context(),
+			[]*Route{{Domains: []string{"a.com"}}, {Domains: []string{"removed.com"}}},
+			nil,
+		)
+		synctest.Wait()
+
+		_ = manager.SetRoutes(
+			t.Context(),
+			[]*Route{{Domains: []string{"a.com"}}, {Domains: []string{"new.com"}}},
+			nil,
+		)
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+
+		assert.Equal(t, []string{"a.com", "a.com", "new.com"}, certManager.Calls())
+		assert.NotNil(t, manager.routeForDomain("a.com"))
+		assert.NotNil(t, manager.routeForDomain("new.com"))
+	})
+}
+
+func Test_Manager_CheckCertificates_coalescesReloadsDuringCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		certManager := &recordingCertManager{
+			block: map[string]chan struct{}{"a.com": release},
+			fail:  map[string]bool{"bad.com": true},
+		}
+		manager := NewManager(certManager)
+		routes := func() []*Route { return []*Route{{Domains: []string{"bad.com"}}, {Domains: []string{"a.com"}}} }
+
+		_ = manager.SetRoutes(t.Context(), routes(), nil)
+		synctest.Wait()
+		for range 5 {
+			_ = manager.SetRoutes(t.Context(), routes(), nil)
+		}
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+
+		assert.Equal(t, []string{"bad.com", "a.com", "a.com"}, certManager.Calls())
+		assert.Nil(t, manager.routeForDomain("bad.com"))
+
+		manager.CheckCertificates(t.Context())
+		assert.Equal(t, []string{"bad.com", "a.com", "a.com", "bad.com", "a.com"}, certManager.Calls())
 	})
 }

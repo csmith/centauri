@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -24,6 +26,10 @@ type CertificateProvider interface {
 type Manager struct {
 	provider CertificateProvider
 	routes   routeMap
+
+	passMutex   sync.Mutex
+	passRunning bool
+	passPending bool
 }
 
 // NewManager creates a new route provider. Routes should be set using the SetRoutes method after creation.
@@ -79,14 +85,33 @@ func (m *Manager) CertificateForClient(hello *tls.ClientHelloInfo) (*tls.Certifi
 
 // CheckCertificates checks and updates the certificates required for registered routes.
 // It should be called periodically to renew certificates and obtain new OCSP staples.
+// If a check is already running, it returns immediately and that check runs again once it finishes.
 func (m *Manager) CheckCertificates(ctx context.Context) {
 	if m.provider == nil {
 		return
 	}
 
-	routes := m.routes.Routes()
-	for i := range routes {
-		m.updateCert(ctx, routes[i])
+	m.passMutex.Lock()
+	if m.passRunning {
+		m.passPending = true
+		m.passMutex.Unlock()
+		return
+	}
+	m.passRunning = true
+	m.passMutex.Unlock()
+
+	failed := make(map[string]bool)
+	for {
+		m.checkPass(ctx, failed)
+
+		m.passMutex.Lock()
+		if !m.passPending {
+			m.passRunning = false
+			m.passMutex.Unlock()
+			return
+		}
+		m.passPending = false
+		m.passMutex.Unlock()
 	}
 }
 
@@ -103,6 +128,25 @@ func (m *Manager) MonitorCertificates(ctx context.Context, interval time.Duratio
 		case <-ticker.C:
 			slog.Info("Checking for certificate validity...")
 			m.CheckCertificates(ctx)
+		}
+	}
+}
+
+func (m *Manager) checkPass(ctx context.Context, failed map[string]bool) {
+	routes := m.routes.Routes()
+	for i := range routes {
+		if !slices.Contains(m.routes.Routes(), routes[i]) {
+			continue
+		}
+
+		key := certificateKey(routes[i])
+		if failed[key] {
+			m.loadCertificate(routes[i], routes[i].Certificate())
+			continue
+		}
+
+		if !m.updateCert(ctx, routes[i]) {
+			failed[key] = true
 		}
 	}
 }
@@ -139,10 +183,9 @@ func (m *Manager) currentCertificate(route *Route) *tls.Certificate {
 		return cert
 	}
 
-	primary, alts := route.CertificateNames()
+	key := certificateKey(route)
 	for _, existing := range m.routes.Routes() {
-		existingPrimary, existingAlts := existing.CertificateNames()
-		if existing.Provider == route.Provider && existingPrimary == primary && slices.Equal(existingAlts, alts) {
+		if certificateKey(existing) == key {
 			if cert := existing.Certificate(); cert != nil {
 				return cert
 			}
@@ -163,17 +206,23 @@ func (m *Manager) routeForDomain(domain string) *Route {
 	return route
 }
 
-// updateCert updates the certificate for the given route.
-func (m *Manager) updateCert(ctx context.Context, route *Route) {
+// updateCert updates the certificate for the given route, reporting whether it succeeded.
+func (m *Manager) updateCert(ctx context.Context, route *Route) bool {
 	primary, alts := route.CertificateNames()
 	cert, err := m.provider.GetCertificate(ctx, route.Provider, primary, alts)
 	if err != nil {
 		slog.Error("Failed to update certificate", "route", route.Domains[0], "error", err)
 		m.loadCertificate(route, route.Certificate())
-		return
+		return false
 	}
 
 	route.setCertificate(cert)
+	return true
+}
+
+func certificateKey(route *Route) string {
+	primary, alts := route.CertificateNames()
+	return route.Provider + "\x00" + primary + "\x00" + strings.Join(alts, "\x00")
 }
 
 // routeMap holds the current set of routes. Each update publishes a new immutable snapshot, so

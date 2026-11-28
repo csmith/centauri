@@ -9,6 +9,8 @@
   and changes to the ACME email being ignored
 - Fix `h2c` upgrades being passed to upstreams, which could let requests over
   the upgraded connection bypass header sanitising
+- Fix config reloads during a certificate check starting overlapping checks,
+  which could request certificates for removed routes and repeat failing ones
 
 ## 2.11.0 - 2026-11-24
 
