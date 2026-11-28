@@ -11,6 +11,8 @@
   the upgraded connection bypass header sanitising
 - Fix config reloads during a certificate check starting overlapping checks,
   which could request certificates for removed routes and repeat failing ones
+- Fix new routes whose first certificate request failed not being retried for
+  up to 12 hours
 
 ## 2.11.0 - 2026-11-24
 

@@ -30,6 +30,8 @@ type Manager struct {
 	passMutex   sync.Mutex
 	passRunning bool
 	passPending bool
+	retryTimer  *time.Timer
+	retryDelay  time.Duration
 }
 
 // NewManager creates a new route provider. Routes should be set using the SetRoutes method after creation.
@@ -107,6 +109,7 @@ func (m *Manager) CheckCertificates(ctx context.Context) {
 		m.passMutex.Lock()
 		if !m.passPending {
 			m.passRunning = false
+			m.scheduleRetry(ctx)
 			m.passMutex.Unlock()
 			return
 		}
@@ -130,6 +133,40 @@ func (m *Manager) MonitorCertificates(ctx context.Context, interval time.Duratio
 			m.CheckCertificates(ctx)
 		}
 	}
+}
+
+const (
+	certificateRetryMinDelay = 10 * time.Minute
+	certificateRetryMaxDelay = 6 * time.Hour
+)
+
+// scheduleRetry must be called with passMutex held.
+func (m *Manager) scheduleRetry(ctx context.Context) {
+	if ctx.Err() != nil || !m.hasUncertifiedRoutes() {
+		if m.retryTimer != nil {
+			m.retryTimer.Stop()
+			m.retryTimer = nil
+		}
+		m.retryDelay = 0
+		return
+	}
+
+	if m.retryTimer != nil {
+		return
+	}
+
+	m.retryDelay = min(max(m.retryDelay*2, certificateRetryMinDelay), certificateRetryMaxDelay)
+	slog.Info("Some routes have no certificate, will check again", "delay", m.retryDelay)
+	m.retryTimer = time.AfterFunc(m.retryDelay, func() {
+		m.passMutex.Lock()
+		m.retryTimer = nil
+		m.passMutex.Unlock()
+		m.CheckCertificates(ctx)
+	})
+}
+
+func (m *Manager) hasUncertifiedRoutes() bool {
+	return slices.ContainsFunc(m.routes.Routes(), func(r *Route) bool { return r.Certificate() == nil })
 }
 
 func (m *Manager) checkPass(ctx context.Context, failed map[string]bool) {

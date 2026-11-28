@@ -569,9 +569,9 @@ func Test_Manager_MonitorCertificates_checksPeriodicallyUntilCancelled(t *testin
 // for their channel to be closed, and subjects in fail return an error.
 type recordingCertManager struct {
 	block map[string]chan struct{}
-	fail  map[string]bool
 
 	mutex sync.Mutex
+	fail  map[string]bool
 	calls []string
 }
 
@@ -588,6 +588,9 @@ func (r *recordingCertManager) GetCertificate(
 	if ch, ok := r.block[subject]; ok {
 		<-ch
 	}
+
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
 	if r.fail[subject] {
 		return nil, errors.New("validation failed")
 	}
@@ -596,6 +599,12 @@ func (r *recordingCertManager) GetCertificate(
 
 func (r *recordingCertManager) GetExistingCertificate(string, string, []string) (*tls.Certificate, error) {
 	return nil, nil
+}
+
+func (r *recordingCertManager) SetFailing(subject string, failing bool) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.fail[subject] = failing
 }
 
 func (r *recordingCertManager) Calls() []string {
@@ -656,5 +665,54 @@ func Test_Manager_CheckCertificates_coalescesReloadsDuringCheck(t *testing.T) {
 
 		manager.CheckCertificates(t.Context())
 		assert.Equal(t, []string{"bad.com", "a.com", "a.com", "bad.com", "a.com"}, certManager.Calls())
+	})
+}
+
+func Test_Manager_CheckCertificates_retriesUncertifiedRoutesWithBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		certManager := &recordingCertManager{fail: map[string]bool{"new.com": true}}
+		manager := NewManager(certManager)
+
+		_ = manager.SetRoutes(t.Context(), []*Route{{Domains: []string{"new.com"}}}, nil)
+		synctest.Wait()
+		assert.Len(t, certManager.Calls(), 1)
+
+		for i, delay := range []time.Duration{10 * time.Minute, 20 * time.Minute, 40 * time.Minute} {
+			time.Sleep(delay - time.Second)
+			synctest.Wait()
+			assert.Len(t, certManager.Calls(), i+1, "retried before %s", delay)
+
+			time.Sleep(time.Second)
+			synctest.Wait()
+			assert.Len(t, certManager.Calls(), i+2, "not retried after %s", delay)
+		}
+		assert.Nil(t, manager.routeForDomain("new.com"))
+
+		certManager.SetFailing("new.com", false)
+		time.Sleep(80 * time.Minute)
+		synctest.Wait()
+		assert.NotNil(t, manager.routeForDomain("new.com"))
+
+		calls := len(certManager.Calls())
+		time.Sleep(11 * time.Hour)
+		synctest.Wait()
+		assert.Len(t, certManager.Calls(), calls, "retried after every route had a certificate")
+	})
+}
+
+func Test_Manager_CheckCertificates_capsRetryDelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		certManager := &recordingCertManager{fail: map[string]bool{"new.com": true}}
+		_ = NewManager(certManager).SetRoutes(t.Context(), []*Route{{Domains: []string{"new.com"}}}, nil)
+		synctest.Wait()
+
+		// 10m, 20m, 40m, 80m, 160m, 320m, then 6h after each attempt.
+		time.Sleep(630 * time.Minute)
+		synctest.Wait()
+		calls := len(certManager.Calls())
+
+		time.Sleep(6 * time.Hour)
+		synctest.Wait()
+		assert.Len(t, certManager.Calls(), calls+1)
 	})
 }
