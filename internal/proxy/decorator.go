@@ -31,6 +31,7 @@ var bannedHeaderNames = []string{
 	"client-ip",
 	"fastly-client-ip",
 	"forwarded",
+	"http2-settings",
 	"true-client-ip",
 	"x-client-ip",
 	"x-cluster-client-ip",
@@ -78,7 +79,24 @@ func sanitiseHeaders(h http.Header) []string {
 			removed = append(removed, name)
 		}
 	}
+	if upgradesToH2C(h) {
+		h.Del("Upgrade")
+		h.Del("Connection")
+		removed = append(removed, "Upgrade", "Connection")
+	}
 	return removed
+}
+
+func upgradesToH2C(h http.Header) bool {
+	for _, v := range h.Values("Upgrade") {
+		for protocol := range strings.SplitSeq(v, ",") {
+			name, _, _ := strings.Cut(strings.TrimSpace(protocol), "/")
+			if strings.EqualFold(name, "h2c") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type sanitisedKey struct{}

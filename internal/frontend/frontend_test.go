@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -246,6 +247,89 @@ func Test_Context_CreateProxy_ignoresRequestsCancelledByClient(t *testing.T) {
 	ctx.Recorder.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	assert.NotContains(t, scrape.Body.String(), "centauri_response_total{")
 	assert.Zero(t, errorFetches.Load())
+}
+
+// newUpgradingProxy starts a proxy for example.com in front of an upstream that sends the headers
+// of each request it receives to the returned channel, then switches to the given protocol whether
+// or not it was asked to, and echoes whatever is sent afterwards.
+func newUpgradingProxy(t *testing.T, protocol string) (*httptest.Server, <-chan http.Header) {
+	headers := make(chan http.Header, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers <- r.Header.Clone()
+		conn, buf, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = fmt.Fprintf(buf, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n", protocol)
+		_ = buf.Flush()
+		_, _ = io.Copy(conn, buf)
+	}))
+	t.Cleanup(upstream.Close)
+
+	proxyServer := httptest.NewServer(newTestContext(t, &proxy.Route{
+		Domains:   []string{"example.com"},
+		Upstreams: []proxy.Upstream{{Host: upstream.Listener.Addr().String()}},
+	}).createProxy())
+	t.Cleanup(proxyServer.Close)
+	return proxyServer, headers
+}
+
+// sendUpgrade sends a raw request for example.com with the given extra headers to the proxy, and
+// returns its response along with the connection to continue using.
+func sendUpgrade(
+	t *testing.T,
+	proxyServer *httptest.Server,
+	headers ...string,
+) (*http.Response, net.Conn, *bufio.Reader) {
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(t.Context(), "tcp", proxyServer.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+
+	_, err = fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: example.com\r\n%s\r\n\r\n", strings.Join(headers, "\r\n"))
+	require.NoError(t, err)
+
+	reader := bufio.NewReader(conn)
+	response, err := http.ReadResponse(reader, nil)
+	require.NoError(t, err)
+	return response, conn, reader
+}
+
+func Test_Context_CreateProxy_doesNotUpgradeToH2C(t *testing.T) {
+	proxyServer, headers := newUpgradingProxy(t, "h2c")
+
+	response, _, _ := sendUpgrade(
+		t,
+		proxyServer,
+		"Connection: Upgrade",
+		"Upgrade: h2c",
+		"HTTP2-Settings: AAMAAABkAAQAAP__",
+	)
+	defer response.Body.Close()
+
+	received := <-headers
+	assert.Empty(t, received.Values("Upgrade"))
+	assert.Empty(t, received.Values("HTTP2-Settings"))
+	assert.Empty(t, received.Values("Connection"))
+	assert.Equal(t, http.StatusBadGateway, response.StatusCode)
+}
+
+func Test_Context_CreateProxy_tunnelsWebSocketUpgrades(t *testing.T) {
+	proxyServer, headers := newUpgradingProxy(t, "websocket")
+
+	response, conn, reader := sendUpgrade(t, proxyServer, "Connection: Upgrade", "Upgrade: websocket")
+	defer response.Body.Close()
+	assert.Equal(t, "websocket", (<-headers).Get("Upgrade"))
+	require.Equal(t, http.StatusSwitchingProtocols, response.StatusCode)
+
+	_, err := conn.Write([]byte("ping"))
+	require.NoError(t, err)
+	echoed := make([]byte, 4)
+	_, err = io.ReadFull(reader, echoed)
+	require.NoError(t, err)
+	assert.Equal(t, "ping", string(echoed))
 }
 
 func Test_Context_CreateProxy_redirectsSecondaryDomainsToPrimary(t *testing.T) {

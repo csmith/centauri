@@ -408,3 +408,36 @@ func Test_XForwardedForDecorator_withNoTrustedDownstreams_alwaysReplacesHeaders(
 	assert.Equal(t, "example.com", reqOut.Header.Get("X-Forwarded-Host"))
 	assert.Equal(t, "http", reqOut.Header.Get("X-Forwarded-Proto"))
 }
+
+func Test_sanitiseHeaders_removesH2CUpgrades(t *testing.T) {
+	tests := []struct {
+		name    string
+		upgrade []string
+		removed bool
+	}{
+		{"h2c", []string{"h2c"}, true},
+		{"mixed case", []string{"H2C"}, true},
+		{"in a list", []string{"websocket, h2c"}, true},
+		{"in a second value", []string{"websocket", "h2c"}, true},
+		{"with a version", []string{"h2c/1"}, true},
+		{"websocket", []string{"websocket"}, false},
+		{"tcp", []string{"tcp"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := http.Header{"Connection": {"Upgrade"}, "Upgrade": tt.upgrade}
+			sanitiseHeaders(h)
+			if tt.removed {
+				assert.Empty(t, h)
+			} else {
+				assert.Equal(t, http.Header{"Connection": {"Upgrade"}, "Upgrade": tt.upgrade}, h)
+			}
+		})
+	}
+}
+
+func Test_sanitiseHeaders_removesHTTP2Settings(t *testing.T) {
+	h := http.Header{"Http2-Settings": {"AAMAAABkAAQAAP__"}}
+	assert.Equal(t, []string{"Http2-Settings"}, sanitiseHeaders(h))
+	assert.Empty(t, h)
+}

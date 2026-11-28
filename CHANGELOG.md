@@ -7,6 +7,8 @@
   still work for now
 - Fix the saved ACME account being reused after changing the ACME directory,
   and changes to the ACME email being ignored
+- Fix `h2c` upgrades being passed to upstreams, which could let requests over
+  the upgraded connection bypass header sanitising
 
 ## 2.11.0 - 2026-11-24
 
