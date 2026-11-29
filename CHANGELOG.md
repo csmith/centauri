@@ -1,23 +1,24 @@
 # Changelog
 
-## Unreleased
+## 2.12.0 - 2026-11-29
+
+### Security hardening
 
 - The Tailscale frontend now rejects cross-origin browser requests with unsafe
-  methods, which let other sites act as the Tailscale user; allow specific
-  origins with `TAILSCALE_TRUSTED_ORIGINS`
-- Single DNS provider builds now use lego's own build tags (e.g.
-  `-tags lego_dnslight,lego_dns_httpreq`); the old `lego_httpreq` style tags
-  still work for now
-- Fix the saved ACME account being reused after changing the ACME directory,
-  and changes to the ACME email being ignored
-- Fix `h2c` upgrades being passed to upstreams, which could let requests over
-  the upgraded connection bypass header sanitising
-- Fix headers with dots in their names (e.g. `X.Real.IP`) being passed to
-  upstreams, which some treat as the hyphenated header
-- Fix config reloads during a certificate check starting overlapping checks,
-  which could request certificates for removed routes and repeat failing ones
-- Fix new routes whose first certificate request failed not being retried for
-  up to 12 hours
+  methods. Trusted origins can be configured with `TAILSCALE_TRUSTED_ORIGINS`
+- Stop `h2c` upgrades being passed to upstreams, which could allow requests
+  to smuggle unsanitised headers
+- Sensitive headers with dots in their name in place of hyphens (e.g. `X.Real.IP`)
+  are now sanitised
+
+### Other changes
+
+- Docs now recommend using lego's own build tags for single-provider builds
+  (e.g. `-tags lego_dnslight,lego_dns_httpreq`)
+- Changing the configured directory or e-mail address will now reregister the
+  ACME user
+- Fix rapid config reloads potentally starting overlapping checks
+- New routes whose first certificate request failed are now retried sooner
 
 ## 2.11.0 - 2026-11-24
 
