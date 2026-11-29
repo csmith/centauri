@@ -41,21 +41,21 @@ func Test_Run_ErrorsIfFrontendUndefined(t *testing.T) {
 func Test_Run_ErrorsIfConfigSourceUndefined(t *testing.T) {
 	err := runTest(make(chan os.Signal, 1), "CONFIG_SOURCE", "invalid")
 
-	assert.ErrorContains(t, err, "invalid config source specified")
+	require.ErrorContains(t, err, "invalid config source specified")
 	assert.ErrorContains(t, err, "unknown config source: invalid")
 }
 
 func Test_Run_ErrorsIfCertificateStoreTypeUndefined(t *testing.T) {
 	err := runTest(make(chan os.Signal, 1), "CERTIFICATE_STORE_TYPE", "invalid")
 
-	assert.ErrorContains(t, err, "error creating certificate providers")
+	require.ErrorContains(t, err, "error creating certificate providers")
 	assert.ErrorContains(t, err, "unknown certificate store: invalid")
 }
 
 func Test_Run_ErrorsIfNetworkConfigSourceWithoutAddress(t *testing.T) {
 	err := runTest(make(chan os.Signal, 1), "CONFIG_SOURCE", "network")
 
-	assert.ErrorContains(t, err, "failed to start config source")
+	require.ErrorContains(t, err, "failed to start config source")
 	assert.ErrorContains(t, err, "address must be specified")
 }
 
@@ -64,7 +64,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 	upstream2 := startStaticServer(t)
 
 	configListener, err := net.Listen("tcp", "127.0.0.1:0")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	defer configListener.Close()
 
 	configUpdateChan := make(chan []byte, 1)
@@ -99,7 +99,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -112,7 +112,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err = proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ = io.ReadAll(res.Body)
@@ -144,7 +144,7 @@ func Test_Run_ProxiesToUpstream(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -160,7 +160,7 @@ func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -186,15 +186,15 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 	time.Sleep(2 * time.Second)
 
 	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	req.Header.Set("X-Forwarded-Host", "original.example.com")
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Port", "8443")
-	req.Header.Set("X_Forwarded_Prefix", "/underscore")
+	req.Header.Set("X_forwarded_prefix", "/underscore")
 
 	res, err := proxyDo(c.httpsPort, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -223,14 +223,14 @@ func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T
 	time.Sleep(2 * time.Second)
 
 	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	req.Header.Set("X-Forwarded-Host", "malicious.example.com")
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Port", "8443")
 
 	res, err := proxyDo(c.httpsPort, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -253,25 +253,25 @@ func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "1.3.3.7")
 	req.Header.Set("X-Forwarded-Host", "example.net")
 	req.Header.Set("X-Forwarded-Proto", "tcp")
 	req.Header.Set("X-Real-IP", "1.3.3.7")
-	req.Header.Set("True-Client-IP", "1.3.3.7")
+	req.Header.Set("True-Client-Ip", "1.3.3.7")
 	req.Header.Set("Forwarded", "1.3.3.7")
 	req.Header.Set("Tailscale-User-Login", "acidburn")
 	req.Header.Set("Tailscale-User-Name", "Acid Burn")
 	req.Header.Set("Tailscale-User-Profile-Pic", "http://example.net/...")
 	req.Header.Set("Tailscale-App-Capabilities", "{}")
-	req.Header.Set("X_Real_IP", "1.3.3.7")
-	req.Header.Set("Tailscale_User_Login", "acidburn")
+	req.Header.Set("X_real_ip", "1.3.3.7")
+	req.Header.Set("Tailscale_user_login", "acidburn")
 	req.Header.Set("X-Forwarded-Port", "31337")
-	req.Header.Set("CF-Connecting-IP", "1.3.3.7")
-	req.Header.Set("X-Original-URL", "/admin")
+	req.Header.Set("Cf-Connecting-Ip", "1.3.3.7")
+	req.Header.Set("X-Original-Url", "/admin")
 
 	res, err := proxyDo(c.httpsPort, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -295,7 +295,7 @@ func Test_Run_SendsErrorToClientIfUpstreamUnreachable(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadGateway, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -357,7 +357,7 @@ func Test_Run_OnError_ServesErrorPageFromUpstream(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	// The status code is always the original error (502); the body comes from the error upstream.
 	assert.Equal(t, http.StatusBadGateway, res.StatusCode)
 
@@ -433,7 +433,7 @@ func Test_Run_OnError_FollowsRedirectFromErrorUpstream(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	// The redirect is resolved by Centauri: the client sees the original 502 with the final body,
 	// not a redirect status or a Location header. (The test client does not follow redirects.)
 	assert.Equal(t, http.StatusBadGateway, res.StatusCode)
@@ -481,7 +481,7 @@ func Test_Run_OnError_DoesNotFollowRedirectToUnconfiguredHost(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadGateway, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -509,7 +509,7 @@ func Test_Run_OnError_PassesHeadersFromErrorUpstream(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadGateway, res.StatusCode)
 	assert.Equal(t, "application/json", res.Header.Get("Content-Type"))
 
@@ -556,14 +556,14 @@ func Test_Run_ObtainsCertificatesUsingAcme(t *testing.T) {
 
 	p := startPebble(t, "pebble-config.json")
 
-	userPem, err := os.CreateTemp("", "centauri-integration-test-user-*.pem")
-	assert.NoError(t, err)
+	userPem, err := os.CreateTemp(t.TempDir(), "centauri-integration-test-user-*.pem")
+	require.NoError(t, err)
 	userPem.Close()
 	os.Remove(userPem.Name())
 	defer os.Remove(userPem.Name())
 
-	certsJson, err := os.CreateTemp("", "centauri-integration-test-certs-*.json")
-	assert.NoError(t, err)
+	certsJson, err := os.CreateTemp(t.TempDir(), "centauri-integration-test-certs-*.json")
+	require.NoError(t, err)
 	certsJson.Close()
 	os.Remove(certsJson.Name())
 	defer os.Remove(certsJson.Name())
@@ -606,7 +606,7 @@ func Test_Run_ObtainsCertificatesUsingAcme(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.True(t, strings.Contains(res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA"))
+		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
 
 		return
 	}
@@ -619,14 +619,14 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithExternalAccountBinding(t *testing.
 
 	p := startPebble(t, "pebble-config-eab.json")
 
-	userPem, err := os.CreateTemp("", "centauri-integration-test-user-*.pem")
-	assert.NoError(t, err)
+	userPem, err := os.CreateTemp(t.TempDir(), "centauri-integration-test-user-*.pem")
+	require.NoError(t, err)
 	userPem.Close()
 	os.Remove(userPem.Name())
 	defer os.Remove(userPem.Name())
 
-	certsJson, err := os.CreateTemp("", "centauri-integration-test-certs-*.json")
-	assert.NoError(t, err)
+	certsJson, err := os.CreateTemp(t.TempDir(), "centauri-integration-test-certs-*.json")
+	require.NoError(t, err)
 	certsJson.Close()
 	os.Remove(certsJson.Name())
 	defer os.Remove(certsJson.Name())
@@ -673,7 +673,7 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithExternalAccountBinding(t *testing.
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.True(t, strings.Contains(res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA"))
+		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
 
 		return
 	}
@@ -764,7 +764,7 @@ func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.True(t, strings.Contains(res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA"))
+		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
 		assert.True(t, directoryRequested.Load())
 
 		return
@@ -837,14 +837,14 @@ func Test_Run_ValidateFlag_WorksWithDifferentConfigPaths(t *testing.T) {
 		"CONFIG",
 		writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080"),
 	)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	tempFile, err := os.CreateTemp("", "centauri-validate-test-*.conf")
-	assert.NoError(t, err)
+	tempFile, err := os.CreateTemp(t.TempDir(), "centauri-validate-test-*.conf")
+	require.NoError(t, err)
 	defer os.Remove(tempFile.Name())
 
 	_, err = tempFile.WriteString("route test.example.com\n    upstream 127.0.0.1:8080\n")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	tempFile.Close()
 
 	err = runTest(make(chan os.Signal, 1), "VALIDATE", "true", "CONFIG", tempFile.Name())
@@ -866,13 +866,13 @@ func Test_Run_RedirectsToPrimaryDomain(t *testing.T) {
 
 	// Test HTTPS redirect from www.example.com to example.com
 	res, err := proxyGet(c.httpsPort, "https://www.example.com/test?param=value")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusPermanentRedirect, res.StatusCode)
 	assert.Equal(t, "https://example.com/test?param=value", res.Header.Get("Location"))
 
 	// Test that requests to primary domain (example.com) are not redirected
 	res, err = proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	b, _ := io.ReadAll(res.Body)
@@ -888,7 +888,7 @@ func Test_Run_UsesSubjectForCertificateNames(t *testing.T) {
 	time.Sleep(2 * time.Second)
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 
 	cert := res.TLS.PeerCertificates[0]
@@ -910,23 +910,23 @@ func Test_Run_RedirectsHttpToHttps(t *testing.T) {
 
 	// Test HTTP to HTTPS redirect
 	res, err := getClientProxy(c.httpPort).Get("http://example.com/test?param=value")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusPermanentRedirect, res.StatusCode)
 	assert.Equal(t, "https://example.com/test?param=value", res.Header.Get("Location"))
 
 	// Test HTTP to HTTPS redirect strips port
 	res, err = getClientProxy(c.httpPort).Get("http://example.com:80/test")
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusPermanentRedirect, res.StatusCode)
 	assert.Equal(t, "https://example.com/test", res.Header.Get("Location"))
 
 	// Test that invalid host header returns 400
 	req, err := http.NewRequest(http.MethodGet, "http://example.com/test", nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	req.Host = "invalid..domain"
 
 	res, err = getClientProxy(c.httpPort).Do(req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 }
 
@@ -1016,13 +1016,13 @@ func (c *centauri) stop(t *testing.T) {
 		case c.signals <- os.Interrupt:
 		case err := <-c.result:
 			// Centauri already exited of its own accord.
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			return
 		}
 
 		select {
 		case err := <-c.result:
-			assert.NoError(t, err)
+			require.NoError(t, err)
 		case <-time.After(30 * time.Second):
 			t.Error("timed out waiting for centauri to stop")
 		}

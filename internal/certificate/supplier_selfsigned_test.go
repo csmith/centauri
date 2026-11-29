@@ -17,11 +17,11 @@ func Test_SelfSignedSupplier_GetCertificate_returnsCertWithCorrectNames(t *testi
 		false,
 	)
 
-	assert.Nil(t, err)
+	require.NoError(t, err)
 
 	cert, err := certcrypto.ParsePEMCertificate([]byte(details.Certificate))
 
-	assert.Nil(t, err)
+	require.NoError(t, err)
 
 	assert.Equal(t, "subject.example.com", cert.Subject.CommonName)
 	assert.Equal(t, []string{"subject.example.com", "alt1.example.com", "alt2.example.com"}, cert.DNSNames)

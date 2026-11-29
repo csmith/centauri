@@ -117,7 +117,7 @@ func Test_NetworkSource_ErrorsOnInvalidMagicBytes(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "failed to reconnect")
+		require.ErrorContains(t, err, "failed to reconnect")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Expected error for invalid magic bytes")
 	}
@@ -153,7 +153,7 @@ func Test_NetworkSource_ErrorsOnUnsupportedVersion(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "failed to reconnect")
+		require.ErrorContains(t, err, "failed to reconnect")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Expected error for unsupported version")
 	}
@@ -209,7 +209,7 @@ func Test_NetworkSource_InitialConfigTimeout(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "failed to read config after reconnection")
+		require.ErrorContains(t, err, "failed to read config after reconnection")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Expected timeout for initial config read")
 	}

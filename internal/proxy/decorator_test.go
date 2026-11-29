@@ -2,11 +2,12 @@ package proxy
 
 import (
 	"crypto/tls"
-	"github.com/stretchr/testify/assert"
 	"net"
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func Test_bannedHeader(t *testing.T) {

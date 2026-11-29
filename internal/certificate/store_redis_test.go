@@ -140,7 +140,7 @@ func Test_RedisStore_saveCertificate_removesDuplicates(t *testing.T) {
 
 	stored, err := store.allCertificates()
 	require.NoError(t, err)
-	assert.Equal(t, 3, len(stored))
+	assert.Len(t, stored, 3)
 }
 
 func Test_RedisStore_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
@@ -233,7 +233,7 @@ func Test_RedisStore_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *test
 
 	stored, err := store.allCertificates()
 	require.NoError(t, err)
-	assert.Equal(t, 2, len(stored))
+	assert.Len(t, stored, 2)
 	assert.NotNil(t, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 	assert.NotNil(t, mustGetCertificate(t, store, "acme", "*.example.com", nil))
 }
@@ -350,7 +350,7 @@ func Test_RedisStore_operationsAreBounded(t *testing.T) {
 	assert.Less(t, time.Since(start), 2*time.Second, "GetCertificate should be bounded by the operation timeout")
 
 	start = time.Now()
-	assert.Error(t, store.SaveCertificate(&Details{Subject: "example.com", NotAfter: time.Now().Add(time.Hour).UTC()}))
+	require.Error(t, store.SaveCertificate(&Details{Subject: "example.com", NotAfter: time.Now().Add(time.Hour).UTC()}))
 	assert.Less(t, time.Since(start), 2*time.Second, "SaveCertificate should be bounded by the operation timeout")
 }
 

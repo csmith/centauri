@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -43,7 +44,7 @@ func NewNetworkSource(address string) *NetworkSource {
 
 func (n *NetworkSource) Start(ctx context.Context, updateRoutes RouteUpdater, errChan chan<- error) error {
 	if n.address == "" {
-		return fmt.Errorf("address must be specified when using network config source")
+		return errors.New("address must be specified when using network config source")
 	}
 
 	var dialer net.Dialer
@@ -87,7 +88,7 @@ func (n *NetworkSource) Reload() {
 }
 
 func (n *NetworkSource) Validate() error {
-	return fmt.Errorf("validation is not supported for network config source")
+	return errors.New("validation is not supported for network config source")
 }
 
 // run reads configs until an unrecoverable error occurs or stopCtx is done. Routes are applied using

@@ -17,44 +17,42 @@ import (
 )
 
 func Test_Parse_ReturnsEmptySliceForEmptyFile(t *testing.T) {
-	routes, _, err := Parse(bytes.NewBuffer([]byte("")))
+	routes, _, err := Parse(bytes.NewBufferString(""))
 
-	assert.NoError(t, err)
-	assert.Equal(t, 0, len(routes))
+	require.NoError(t, err)
+	assert.Empty(t, routes)
 }
 
 func Test_Parse_ErrorsOnUnknownLine(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte("error please")))
+	_, _, err := Parse(bytes.NewBufferString("error please"))
 
 	assert.ErrorContains(t, err, "line 1: invalid line")
 }
 
 func Test_Parse_ErrorsOnUpstreamOutsideOfRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte("upstream localhost:8080")))
+	_, _, err := Parse(bytes.NewBufferString("upstream localhost:8080"))
 
 	assert.ErrorContains(t, err, "upstream without route")
 }
 
 func Test_Parse_ErrorsOnProviderOutsideOfRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte("provider lego")))
+	_, _, err := Parse(bytes.NewBufferString("provider lego"))
 
 	assert.ErrorContains(t, err, "provider without route")
 }
 
 func Test_Parse_ErrorsOnHeaderOutsideOfRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte("header add x-test foo")))
+	_, _, err := Parse(bytes.NewBufferString("header add x-test foo"))
 
 	assert.ErrorContains(t, err, "header without route")
 }
 
 func Test_Parse_ErrorsOnHeaderWithNoParameters(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header nothing
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "line 3: invalid header operation")
@@ -62,12 +60,10 @@ route example.com
 
 func Test_Parse_ErrorsOnHeaderWithTooFewParameters(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header nothing
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid header operation")
@@ -75,12 +71,10 @@ route example.com
 
 func Test_Parse_ErrorsOnRouteWithNoDomains(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route
 	upstream example.com
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "no domains specified for route")
@@ -139,13 +133,11 @@ func Test_Parse_RouteDomainsAreAcceptedByManager(t *testing.T) {
 
 func Test_Parse_ErrorsOnIntermediateRouteWithoutUpstreams(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 route example.net
 	upstream localhost:8080
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "line 2: no upstreams specified for route")
@@ -153,15 +145,13 @@ route example.net
 
 func Test_Parse_ErrorsOnFinalRouteWithoutUpstreams(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.org
 	upstream localhost:8080
 
 route example.com
 	provider lego
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "line 5: no upstreams specified for route")
@@ -169,12 +159,10 @@ route example.com
 
 func Test_Parse_ErrorsOnHeaderAddWithoutValue(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header add x-test
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid header add line")
@@ -182,12 +170,10 @@ route example.com
 
 func Test_Parse_ErrorsOnHeaderDeleteWithoutHeader(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header delete
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid header delete line")
@@ -195,12 +181,10 @@ route example.com
 
 func Test_Parse_ErrorsOnHeaderReplaceWithoutValue(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header replace x-test
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid header replace line")
@@ -208,12 +192,10 @@ route example.com
 
 func Test_Parse_ErrorsOnHeaderDefaultWithoutValue(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	header default x-test
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid header default line")
@@ -221,13 +203,11 @@ route example.com
 
 func Test_Parse_ErrorsOnMultipleProviders(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	provider lego
 	provider other
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "has multiple providers")
@@ -235,8 +215,7 @@ route example.com
 
 func Test_Parse_ReturnsRoutes(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 # Comment
 route example.com www.example.com
 	# Indented comment
@@ -250,11 +229,10 @@ route example.net
 	header default x-test-3 bar
 	header replace x-test-4 baz
 `),
-		),
 	)
 
-	assert.NoError(t, err)
-	assert.Equal(t, 2, len(routes))
+	require.NoError(t, err)
+	assert.Len(t, routes, 2)
 	assert.Equal(t, []string{"example.com", "www.example.com"}, routes[0].Domains)
 	assert.Equal(
 		t,
@@ -272,10 +250,10 @@ route example.net
 		},
 		routes[1].Upstreams,
 	)
-	assert.Equal(t, "", routes[1].Provider)
+	assert.Empty(t, routes[1].Provider)
 
 	// Check headers for the first route
-	assert.Equal(t, 2, len(routes[0].Headers))
+	assert.Len(t, routes[0].Headers, 2)
 
 	assert.Equal(t, "x-test", routes[0].Headers[0].Name)
 	assert.Equal(t, "foo", routes[0].Headers[0].Value)
@@ -285,7 +263,7 @@ route example.net
 	assert.Equal(t, proxy.HeaderOpDelete, routes[0].Headers[1].Operation)
 
 	// Check headers for the second route
-	assert.Equal(t, 2, len(routes[1].Headers))
+	assert.Len(t, routes[1].Headers, 2)
 
 	assert.Equal(t, "x-test-3", routes[1].Headers[0].Name)
 	assert.Equal(t, "bar", routes[1].Headers[0].Value)
@@ -298,8 +276,7 @@ route example.net
 
 func Test_Parse_ParsesCaseInsensitively(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 # Comment
 RoUtE example.com www.example.com
 	# Indented comment
@@ -313,11 +290,10 @@ rOuTe example.net
 	HeAdEr DeFaUlT x-test-3 bar
 	hEaDeR rEpLaCe x-test-4 baz
 `),
-		),
 	)
 
-	assert.NoError(t, err)
-	assert.Equal(t, 2, len(routes))
+	require.NoError(t, err)
+	assert.Len(t, routes, 2)
 	assert.Equal(t, []string{"example.com", "www.example.com"}, routes[0].Domains)
 	assert.Equal(
 		t,
@@ -337,7 +313,7 @@ rOuTe example.net
 	)
 
 	// Check headers for the first route
-	assert.Equal(t, 2, len(routes[0].Headers))
+	assert.Len(t, routes[0].Headers, 2)
 
 	assert.Equal(t, "x-test", routes[0].Headers[0].Name)
 	assert.Equal(t, "foo", routes[0].Headers[0].Value)
@@ -347,7 +323,7 @@ rOuTe example.net
 	assert.Equal(t, proxy.HeaderOpDelete, routes[0].Headers[1].Operation)
 
 	// Check headers for the second route
-	assert.Equal(t, 2, len(routes[1].Headers))
+	assert.Len(t, routes[1].Headers, 2)
 
 	assert.Equal(t, "x-test-3", routes[1].Headers[0].Name)
 	assert.Equal(t, "bar", routes[1].Headers[0].Value)
@@ -369,8 +345,7 @@ func Test_Parse_LowercasesDomains(t *testing.T) {
 
 func Test_Parse_MultipleUpstreams(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com www.example.com
 	upstream localhost:8080
 	upstream localhost:8081
@@ -379,11 +354,10 @@ route example.com www.example.com
 route example.net
 	upstream localhost:8089
 `),
-		),
 	)
 
-	assert.NoError(t, err)
-	assert.Equal(t, 2, len(routes))
+	require.NoError(t, err)
+	assert.Len(t, routes, 2)
 
 	assert.Equal(
 		t,
@@ -406,8 +380,7 @@ route example.net
 
 func Test_Parse_Fallback_SingleRoute(t *testing.T) {
 	_, fallback, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com www.example.com
 	upstream localhost:8080
 	fallback
@@ -415,10 +388,9 @@ route example.com www.example.com
 route example.net
 	upstream localhost:8089
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.NotNil(t, fallback)
 
 	assert.Equal(
@@ -433,15 +405,14 @@ route example.net
 }
 
 func Test_Parse_Fallback_OutsideRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte(`fallback`)))
+	_, _, err := Parse(bytes.NewBufferString(`fallback`))
 
 	assert.ErrorContains(t, err, "fallback without route")
 }
 
 func Test_Parse_Fallback_MultipleRoutes(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com www.example.com
 	upstream localhost:8080
 	fallback
@@ -450,30 +421,27 @@ route example.net
 	upstream localhost:8089
 	fallback
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "multiple fallback routes specified")
 }
 
 func Test_Parse_RedirectToPrimary_OutsideRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte(`redirect-to-primary`)))
+	_, _, err := Parse(bytes.NewBufferString(`redirect-to-primary`))
 
 	assert.ErrorContains(t, err, "redirect-to-primary without route")
 }
 
 func Test_Parse_RedirectToPrimary_MultipleDomains(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com www.example.com
 	upstream localhost:8080
 	redirect-to-primary
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.NotNil(t, routes)
 
 	assert.True(t, routes[0].RedirectToPrimary)
@@ -481,13 +449,11 @@ route example.com www.example.com
 
 func Test_Parse_RedirectToPrimary_SingleDomain(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	redirect-to-primary
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "redirect-to-primary specified with only a single domain")
@@ -495,34 +461,30 @@ route example.com
 
 func Test_Parse_RedirectToPrimary_Repeated(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com example.net
 	redirect-to-primary
 	upstream localhost:8080
 	redirect-to-primary
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "multiple redirect-to-primary options specified")
 }
 
 func Test_Parse_Subject_OutsideRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte(`subject foo`)))
+	_, _, err := Parse(bytes.NewBufferString(`subject foo`))
 
 	assert.ErrorContains(t, err, "subject without route")
 }
 
 func Test_Parse_Subject_Empty(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	subject
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "no domains specified for subject")
@@ -530,31 +492,27 @@ route example.com
 
 func Test_Parse_Subject_Single(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	subject foo
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, []string{"foo"}, routes[0].Subject)
 }
 
 func Test_Parse_Subject_MultipleOnOneLine(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	subject foo bar baz
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, []string{"foo", "bar", "baz"}, routes[0].Subject)
 }
 
@@ -567,32 +525,28 @@ func Test_Parse_Subject_IgnoresExtraSpaces(t *testing.T) {
 
 func Test_Parse_Subject_MultipleLines(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	subject foo
 	subject bar
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, []string{"foo", "bar"}, routes[0].Subject)
 }
 
 func Test_Parse_OnError_UpstreamOnly(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 502 error-pages:8080
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(
 		t,
 		[]proxy.ErrorMapping{
@@ -604,16 +558,14 @@ route example.com
 
 func Test_Parse_OnError_WithPath(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 404 not-found:8080/not-found
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(
 		t,
 		[]proxy.ErrorMapping{
@@ -625,16 +577,14 @@ route example.com
 
 func Test_Parse_OnError_WithQuery(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 500 error-pages:8080/error?code=500
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(
 		t,
 		[]proxy.ErrorMapping{
@@ -646,16 +596,14 @@ route example.com
 
 func Test_Parse_OnError_TrailingSlashIsTreatedAsNoPath(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 502 error-pages:8080/
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(
 		t,
 		[]proxy.ErrorMapping{
@@ -667,17 +615,15 @@ route example.com
 
 func Test_Parse_OnError_MultipleDirectives(t *testing.T) {
 	routes, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 404 not-found:8080
 	on_error 502 error-pages:8080
 `),
-		),
 	)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(
 		t,
 		[]proxy.ErrorMapping{
@@ -689,20 +635,18 @@ route example.com
 }
 
 func Test_Parse_OnError_OutsideRoute(t *testing.T) {
-	_, _, err := Parse(bytes.NewBuffer([]byte(`on_error 502 error-pages:8080`)))
+	_, _, err := Parse(bytes.NewBufferString(`on_error 502 error-pages:8080`))
 
 	assert.ErrorContains(t, err, "on_error without route")
 }
 
 func Test_Parse_OnError_TooFewParameters(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 502
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid on_error line")
@@ -710,13 +654,11 @@ route example.com
 
 func Test_Parse_OnError_NonNumericStatus(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error unicorn error-pages:8080
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid status code")
@@ -724,13 +666,11 @@ route example.com
 
 func Test_Parse_OnError_StatusTooLow(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 302 error-pages:8080
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid status code")
@@ -738,13 +678,11 @@ route example.com
 
 func Test_Parse_OnError_StatusTooHigh(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 600 error-pages:8080
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "invalid status code")
@@ -752,13 +690,11 @@ route example.com
 
 func Test_Parse_OnError_QueryWithoutPath(t *testing.T) {
 	_, _, err := Parse(
-		bytes.NewBuffer(
-			[]byte(`
+		bytes.NewBufferString(`
 route example.com
 	upstream localhost:8080
 	on_error 502 error-pages:8080?code=502
 `),
-		),
 	)
 
 	assert.ErrorContains(t, err, "path must begin with a /")

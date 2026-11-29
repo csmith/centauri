@@ -3,7 +3,6 @@ package certificate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -222,7 +221,7 @@ func Test_Manager_GetCertificate_returnsErrorIfStaplingFails(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{err: fmt.Errorf("oops")}
+	supplier := &fakeSupplier{err: errors.New("oops")}
 
 	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
@@ -240,7 +239,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingAfterStaplingFails(t *testi
 		requiresStaple: &tr,
 	}
 
-	store := &fakeStore{certificate: cert, err: fmt.Errorf("oops")}
+	store := &fakeStore{certificate: cert, err: errors.New("oops")}
 	supplier := &fakeSupplier{}
 
 	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
@@ -371,7 +370,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 
 func Test_Manager_GetCertificate_returnsErrorIfSupplierFails(t *testing.T) {
 	store := &fakeStore{}
-	supplier := &fakeSupplier{err: fmt.Errorf("oops")}
+	supplier := &fakeSupplier{err: errors.New("oops")}
 
 	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
@@ -389,7 +388,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingNewCertFails(t *testing.T) 
 		requiresStaple: &tr,
 	}
 
-	store := &fakeStore{err: fmt.Errorf("oops")}
+	store := &fakeStore{err: errors.New("oops")}
 	supplier := &fakeSupplier{certificate: cert}
 
 	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)

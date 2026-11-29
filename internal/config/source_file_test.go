@@ -102,7 +102,7 @@ func Test_FileSource_reportsErrorsForMissingFile(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "failed to open config file")
+		require.ErrorContains(t, err, "failed to open config file")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Timeout waiting for error")
 	}
@@ -117,7 +117,7 @@ func Test_FileSource_reportsErrorsForInvalidConfig(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "failed to parse config file")
+		require.ErrorContains(t, err, "failed to parse config file")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Timeout waiting for error")
 	}
@@ -141,7 +141,7 @@ func Test_FileSource_reportsErrorsFromRouteUpdater(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.ErrorContains(t, err, "route manager error")
+		require.ErrorContains(t, err, "route manager error")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Timeout waiting for error")
 	}

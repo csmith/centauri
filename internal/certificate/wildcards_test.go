@@ -3,7 +3,7 @@ package certificate
 import (
 	"context"
 	"crypto/tls"
-	"fmt"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,7 +46,7 @@ var dummyCert = &tls.Certificate{}
 func Test_WildcardResolver_GetCertificate_passesRequestThroughIfNoDomainsConfigured(t *testing.T) {
 	upstream := &fakeCertManager{
 		certificate: dummyCert,
-		err:         fmt.Errorf("an upstream error, oh my"),
+		err:         errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, nil)
 	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{
@@ -64,7 +64,7 @@ func Test_WildcardResolver_GetCertificate_passesRequestThroughIfNoDomainsConfigu
 func Test_WildcardResolver_GetCertificate_modifiesWildcardDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		certificate: dummyCert,
-		err:         fmt.Errorf("an upstream error, oh my"),
+		err:         errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.example.com", []string{"bar.example.org"})
@@ -79,7 +79,7 @@ func Test_WildcardResolver_GetCertificate_modifiesWildcardDomains(t *testing.T) 
 func Test_WildcardResolver_GetCertificate_doesNotModifySubdomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		certificate: dummyCert,
-		err:         fmt.Errorf("an upstream error, oh my"),
+		err:         errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.bar.example.com", []string{
@@ -96,7 +96,7 @@ func Test_WildcardResolver_GetCertificate_doesNotModifySubdomains(t *testing.T) 
 func Test_WildcardResolver_GetCertificate_doesNotModifyRootDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		certificate: dummyCert,
-		err:         fmt.Errorf("an upstream error, oh my"),
+		err:         errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{"example.org"})
@@ -111,7 +111,7 @@ func Test_WildcardResolver_GetCertificate_doesNotModifyRootDomains(t *testing.T)
 func Test_WildcardResolver_GetCertificate_doesNotModifyOtherDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		certificate: dummyCert,
-		err:         fmt.Errorf("an upstream error, oh my"),
+		err:         errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.net", []string{"example.org.example.net"})
@@ -126,7 +126,7 @@ func Test_WildcardResolver_GetCertificate_doesNotModifyOtherDomains(t *testing.T
 func Test_WildcardResolver_GetExistingCertificate_passesRequestThroughIfNoDomainsConfigured(t *testing.T) {
 	upstream := &fakeCertManager{
 		existingCert: dummyCert,
-		err:          fmt.Errorf("an upstream error, oh my"),
+		err:          errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, nil)
 	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{
@@ -144,7 +144,7 @@ func Test_WildcardResolver_GetExistingCertificate_passesRequestThroughIfNoDomain
 func Test_WildcardResolver_GetExistingCertificate_modifiesWildcardDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		existingCert: dummyCert,
-		err:          fmt.Errorf("an upstream error, oh my"),
+		err:          errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetExistingCertificate("supplier", "foo.example.com", []string{"bar.example.org"})
@@ -159,7 +159,7 @@ func Test_WildcardResolver_GetExistingCertificate_modifiesWildcardDomains(t *tes
 func Test_WildcardResolver_GetExistingCertificate_doesNotModifySubdomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		existingCert: dummyCert,
-		err:          fmt.Errorf("an upstream error, oh my"),
+		err:          errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetExistingCertificate("supplier", "foo.bar.example.com", []string{"foo.bar.example.org"})
@@ -174,7 +174,7 @@ func Test_WildcardResolver_GetExistingCertificate_doesNotModifySubdomains(t *tes
 func Test_WildcardResolver_GetExistingCertificate_doesNotModifyRootDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		existingCert: dummyCert,
-		err:          fmt.Errorf("an upstream error, oh my"),
+		err:          errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{"example.org"})
@@ -189,7 +189,7 @@ func Test_WildcardResolver_GetExistingCertificate_doesNotModifyRootDomains(t *te
 func Test_WildcardResolver_GetExistingCertificate_doesNotModifyOtherDomains(t *testing.T) {
 	upstream := &fakeCertManager{
 		existingCert: dummyCert,
-		err:          fmt.Errorf("an upstream error, oh my"),
+		err:          errors.New("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
 	cert, err := resolver.GetExistingCertificate("supplier", "example.net", []string{"example.org.example.net"})

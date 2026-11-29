@@ -10,7 +10,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,11 +112,11 @@ func (f *fakeRegistrar) UpdateRegistration(
 func Test_acmeUser_registerAndSave_errorsIfRegistrarErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	r := &fakeRegistrar{
-		err: fmt.Errorf("denied"),
+		err: errors.New("denied"),
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	user := &acmeUser{key: privateKey}
-	assert.Error(t, user.registerAndSave(t.Context(), r, path))
+	require.Error(t, user.registerAndSave(t.Context(), r, path))
 	assert.True(t, r.opts.TermsOfServiceAgreed)
 }
 
@@ -287,7 +286,7 @@ func Test_acmeUser_registerAndSave_callsRegisterWithEabBindingWhenEabCredentials
 func Test_acmeUser_registerAndSave_returnsErrorIfEabRegisterFailsWithEabCredentialsConfigured(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	r := &fakeRegistrar{
-		err: fmt.Errorf("denied"),
+		err: errors.New("denied"),
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	user := &acmeUser{
@@ -295,7 +294,7 @@ func Test_acmeUser_registerAndSave_returnsErrorIfEabRegisterFailsWithEabCredenti
 		eabKid:  "kid",
 		eabHmac: "hmac",
 	}
-	assert.Error(t, user.registerAndSave(t.Context(), r, path))
+	require.Error(t, user.registerAndSave(t.Context(), r, path))
 	assert.True(t, r.eabOpts.TermsOfServiceAgreed)
 	assert.Equal(t, "kid", r.eabOpts.Kid)
 	assert.Empty(t, r.opts.TermsOfServiceAgreed)
@@ -331,7 +330,7 @@ func (f *fakeCertifier) GetRenewalInfo(ctx context.Context, cert *x509.Certifica
 
 func Test_Supplier_GetCertificate_passesDetailsToCertifier(t *testing.T) {
 	c := &fakeCertifier{
-		obtainErr: fmt.Errorf("denied"),
+		obtainErr: errors.New("denied"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -340,7 +339,7 @@ func Test_Supplier_GetCertificate_passesDetailsToCertifier(t *testing.T) {
 	}
 
 	_, _ = s.GetCertificate(t.Context(), "example.com", []string{"alt.example.com", "example.net"}, true)
-	assert.Equal(t, c.request.Domains, []string{"example.com", "alt.example.com", "example.net"})
+	assert.Equal(t, []string{"example.com", "alt.example.com", "example.net"}, c.request.Domains)
 	assert.True(t, c.request.Bundle)
 	assert.True(t, c.request.MustStaple)
 	assert.Equal(t, certcrypto.EC384, c.request.KeyType)
@@ -348,7 +347,7 @@ func Test_Supplier_GetCertificate_passesDetailsToCertifier(t *testing.T) {
 
 func Test_Supplier_GetCertificate_passesProfileToCertifier(t *testing.T) {
 	c := &fakeCertifier{
-		obtainErr: fmt.Errorf("denied"),
+		obtainErr: errors.New("denied"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -363,7 +362,7 @@ func Test_Supplier_GetCertificate_passesProfileToCertifier(t *testing.T) {
 
 func Test_Supplier_GetCertificate_returnsErrorIfObtainFails(t *testing.T) {
 	c := &fakeCertifier{
-		obtainErr: fmt.Errorf("denied"),
+		obtainErr: errors.New("denied"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -393,7 +392,7 @@ func Test_Supplier_GetCertificate_returnsErrorIfStaplingFailsWhenEnabled(t *test
 
 	c := &fakeCertifier{
 		resource: &legocert.Resource{Certificate: pemCert},
-		ocspErr:  fmt.Errorf("denied"),
+		ocspErr:  errors.New("denied"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -410,7 +409,7 @@ func Test_Supplier_GetCertificate_doesNotTryToStapleIfDisabled(t *testing.T) {
 
 	c := &fakeCertifier{
 		resource: &legocert.Resource{Certificate: pemCert},
-		ocspErr:  fmt.Errorf("denied"),
+		ocspErr:  errors.New("denied"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -418,7 +417,7 @@ func Test_Supplier_GetCertificate_doesNotTryToStapleIfDisabled(t *testing.T) {
 	}
 
 	cert, err := s.GetCertificate(t.Context(), "example.com", []string{"alt.example.com", "example.net"}, false)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.EqualValues(t, cert.Certificate, pemCert)
 }
 
@@ -445,21 +444,21 @@ func Test_Supplier_GetCertificate_returnsCertificateDetails(t *testing.T) {
 	}
 
 	cert, err := s.GetCertificate(t.Context(), "example.com", []string{"alt.example.com", "example.net"}, true)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.EqualValues(t, cert.Certificate, pemCert)
-	assert.Equal(t, cert.Issuer, "issuer")
-	assert.Equal(t, cert.PrivateKey, "private key")
-	assert.Equal(t, cert.Subject, "example.com")
-	assert.Equal(t, cert.AltNames, []string{"alt.example.com", "example.net"})
+	assert.Equal(t, "issuer", cert.Issuer)
+	assert.Equal(t, "private key", cert.PrivateKey)
+	assert.Equal(t, "example.com", cert.Subject)
+	assert.Equal(t, []string{"alt.example.com", "example.net"}, cert.AltNames)
 	assert.Equal(t, cert.NotAfter, realCert.NotAfter)
-	assert.EqualValues(t, cert.OcspResponse, "raw")
+	assert.EqualValues(t, "raw", cert.OcspResponse)
 	assert.Equal(t, cert.NextOcspUpdate, c.response.NextUpdate)
 }
 
 func Test_Supplier_UpdateStaple_errorsIfStaplerErrors(t *testing.T) {
 	s := &LegoSupplier{
 		certifier: &fakeCertifier{
-			ocspErr: fmt.Errorf("denied"),
+			ocspErr: errors.New("denied"),
 		},
 	}
 	assert.Error(t, s.UpdateStaple(t.Context(), &Details{Certificate: "cert"}))
@@ -534,7 +533,7 @@ func Test_Supplier_UpdateRenewalInfo_returnsNilIfServerDoesNotSupportARI(t *test
 
 	cert := &Details{Certificate: string(pemCert)}
 	err := s.UpdateRenewalInfo(t.Context(), cert)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.True(t, cert.AriRenewalTime.IsZero(), "should not set renewal time when ARI not supported")
 }
 
@@ -543,7 +542,7 @@ func Test_Supplier_UpdateRenewalInfo_returnsErrorIfGetRenewalInfoFails(t *testin
 	pemCert, _ := certcrypto.GeneratePemCert(privateKey.(*rsa.PrivateKey), "example.com", nil)
 
 	c := &fakeCertifier{
-		renewalInfoErr: fmt.Errorf("some other error"),
+		renewalInfoErr: errors.New("some other error"),
 	}
 	s := &LegoSupplier{
 		certifier:     c,
@@ -617,7 +616,7 @@ func Test_Supplier_UpdateRenewalInfo_updatesARIDetails(t *testing.T) {
 		cert.AriNextUpdate.Before(before.Add(time.Hour*6+time.Second)),
 		"AriNextUpdate should be approximately now + RetryAfter",
 	)
-	assert.True(t, !cert.AriRenewalTime.Before(windowStart), "AriRenewalTime should be >= window start")
+	assert.False(t, cert.AriRenewalTime.Before(windowStart), "AriRenewalTime should be >= window start")
 	assert.True(t, cert.AriRenewalTime.Before(windowEnd), "AriRenewalTime should be < window end")
 }
 

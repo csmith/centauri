@@ -75,7 +75,7 @@ func Test_Rewriter_RewriteResponse_ReplacesErrorResponsesFromUpstream(t *testing
 
 	body, err := io.ReadAll(response.Body)
 	require.NoError(t, err)
-	assert.Equal(t, `{"error":"not found"}`, string(body))
+	assert.JSONEq(t, `{"error":"not found"}`, string(body))
 }
 
 func Test_Rewriter_RewriteResponse_StripsHopByHopHeadersFromReplacement(t *testing.T) {
@@ -301,7 +301,7 @@ func Test_Rewriter_RewriteError_ServesFromErrorUpstream(t *testing.T) {
 	assert.Equal(t, http.StatusBadGateway, recorder.Code)
 	assert.Equal(t, "application/json", recorder.Header().Get("Content-Type"))
 	assert.Equal(t, "Centauri", recorder.Header().Get("X-Via"))
-	assert.Equal(t, `{"error":"down"}`, recorder.Body.String())
+	assert.JSONEq(t, `{"error":"down"}`, recorder.Body.String())
 }
 
 func Test_Rewriter_RewriteError_FallsBackWithoutMapping(t *testing.T) {

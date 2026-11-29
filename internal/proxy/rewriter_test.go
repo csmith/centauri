@@ -83,7 +83,7 @@ func Test_Rewriter_RewriteRequest_SetsForwardedForHeader(t *testing.T) {
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
 	assert.Equal(t, "127.0.0.1", request.Header.Get("X-Forwarded-For"))
-	assert.Equal(t, 1, len(request.Header.Values("X-Forwarded-For")))
+	assert.Len(t, request.Header.Values("X-Forwarded-For"), 1)
 }
 
 func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttps(t *testing.T) {
@@ -105,7 +105,7 @@ func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttps(t *testing.T) 
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
 	assert.Equal(t, "https", request.Header.Get("X-Forwarded-Proto"))
-	assert.Equal(t, 1, len(request.Header.Values("X-Forwarded-Proto")))
+	assert.Len(t, request.Header.Values("X-Forwarded-Proto"), 1)
 }
 
 func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttp(t *testing.T) {
@@ -126,7 +126,7 @@ func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttp(t *testing.T) {
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
 	assert.Equal(t, "http", request.Header.Get("X-Forwarded-Proto"))
-	assert.Equal(t, 1, len(request.Header.Values("X-Forwarded-Proto")))
+	assert.Len(t, request.Header.Values("X-Forwarded-Proto"), 1)
 }
 
 func Test_Rewriter_RewriteRequest_ReplacesForwardedForHeader(t *testing.T) {
@@ -149,7 +149,7 @@ func Test_Rewriter_RewriteRequest_ReplacesForwardedForHeader(t *testing.T) {
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
 	assert.Equal(t, "127.0.0.1", request.Header.Get("X-Forwarded-For"))
-	assert.Equal(t, 1, len(request.Header.Values("X-Forwarded-For")))
+	assert.Len(t, request.Header.Values("X-Forwarded-For"), 1)
 }
 
 func Test_Rewriter_RewriteRequest_ReplacesForwardedProtoHeader(t *testing.T) {
@@ -168,11 +168,11 @@ func Test_Rewriter_RewriteRequest_ReplacesForwardedProtoHeader(t *testing.T) {
 		RemoteAddr: "127.0.0.1:11003",
 	}
 	request = routedTo(request, route)
-	request.Header.Set("x-forwarded-proto", "ftp")
+	request.Header.Set("X-Forwarded-Proto", "ftp")
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
 	assert.Equal(t, "https", request.Header.Get("X-Forwarded-Proto"))
-	assert.Equal(t, 1, len(request.Header.Values("X-Forwarded-Proto")))
+	assert.Len(t, request.Header.Values("X-Forwarded-Proto"), 1)
 }
 
 func Test_Rewriter_RewriteRequest_RemovesBannedHeaders(t *testing.T) {
@@ -281,7 +281,7 @@ func Test_Rewriter_RewriteRequest_BlanksUserAgentIfUnset(t *testing.T) {
 	request = routedTo(request, route)
 	rewriter.RewriteRequest(&httputil.ProxyRequest{In: request, Out: request})
 
-	assert.Equal(t, "", request.Header.Get("User-Agent"))
+	assert.Empty(t, request.Header.Get("User-Agent"))
 }
 
 func Test_Rewriter_RewriteRequest_LeavesUserAgentIfSet(t *testing.T) {

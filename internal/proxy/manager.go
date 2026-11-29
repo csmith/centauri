@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -80,7 +81,7 @@ func (m *Manager) SetRoutes(ctx context.Context, newRoutes []*Route, fallback *R
 // is kept to maintain compatibility with the tls.Config.GetCertificate func signature.
 func (m *Manager) CertificateForClient(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	if m.provider == nil {
-		return nil, fmt.Errorf("this manager does not support obtaining certificates")
+		return nil, errors.New("this manager does not support obtaining certificates")
 	}
 
 	route := m.routes.Get(normaliseHost(hello.ServerName))

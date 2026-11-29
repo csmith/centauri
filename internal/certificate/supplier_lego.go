@@ -287,7 +287,7 @@ func (s *LegoSupplier) UpdateStaple(ctx context.Context, cert *Details) error {
 	}
 
 	if response == nil || response.Status != ocsp.Good {
-		return fmt.Errorf("OCSP response was not good")
+		return errors.New("OCSP response was not good")
 	}
 
 	cert.OcspResponse = b

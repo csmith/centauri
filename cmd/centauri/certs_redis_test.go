@@ -24,7 +24,7 @@ import (
 func Test_Run_ErrorsIfRedisCertificateStoreUnreachable(t *testing.T) {
 	err := runTest(make(chan os.Signal, 1), "CERTIFICATE_STORE_TYPE", "redis", "REDIS_ADDRESS", "127.0.0.1:1")
 
-	assert.ErrorContains(t, err, "certificate store error")
+	require.ErrorContains(t, err, "certificate store error")
 	assert.ErrorContains(t, err, "unable to reach redis")
 }
 
@@ -72,8 +72,8 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithRedisStore(t *testing.T) {
 
 	p := startPebble(t, "pebble-config.json")
 
-	userPem, err := os.CreateTemp("", "centauri-integration-test-user-*.pem")
-	assert.NoError(t, err)
+	userPem, err := os.CreateTemp(t.TempDir(), "centauri-integration-test-user-*.pem")
+	require.NoError(t, err)
 	userPem.Close()
 	os.Remove(userPem.Name())
 	defer os.Remove(userPem.Name())
@@ -122,7 +122,7 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithRedisStore(t *testing.T) {
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 
 		servedCert := res.TLS.PeerCertificates[0]
-		assert.True(t, strings.Contains(servedCert.Issuer.CommonName, "Pebble Intermediate CA"))
+		assert.Contains(t, servedCert.Issuer.CommonName, "Pebble Intermediate CA")
 
 		// The certificate should have been saved in redis under a hash keyed by provider, subject and alt names.
 		require.True(t, server.Exists("centauri-test:certificates"), "certificate should be stored in redis")

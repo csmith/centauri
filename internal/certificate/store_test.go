@@ -127,7 +127,7 @@ func Test_Store_saveCertificate_removesDuplicates(t *testing.T) {
 		require.NoError(t, store.SaveCertificate(certs[i]), "store should save certificate")
 	}
 
-	assert.Equal(t, 3, len(store.certificates))
+	assert.Len(t, store.certificates, 3)
 }
 
 func Test_Store_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
@@ -228,7 +228,7 @@ func Test_Store_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *testing.T
 	require.NoError(t, store.SaveCertificate(selfSignedCert))
 	require.NoError(t, store.SaveCertificate(acmeCert))
 
-	assert.Equal(t, 2, len(store.certificates))
+	assert.Len(t, store.certificates, 2)
 	assert.NotNil(t, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 	assert.NotNil(t, mustGetCertificate(t, store, "acme", "*.example.com", nil))
 }

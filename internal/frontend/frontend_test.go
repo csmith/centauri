@@ -123,7 +123,7 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamWhenUpstreamUnreachable
 	assert.Equal(t, "application/json", response.Header.Get("Content-Type"))
 	body, err := io.ReadAll(response.Body)
 	require.NoError(t, err)
-	assert.Equal(t, `{"error":"unavailable"}`, string(body))
+	assert.JSONEq(t, `{"error":"unavailable"}`, string(body))
 }
 
 func Test_Context_CreateProxy_servesErrorPageFromUpstreamForUpstreamErrorStatuses(t *testing.T) {
@@ -433,7 +433,7 @@ func Test_Server_servesRequestsAndStopsGracefully(t *testing.T) {
 	require.NoError(t, err)
 	go server.Start(listener)
 
-	response, err := http.Get(fmt.Sprintf("http://%s", listener.Addr().String()))
+	response, err := http.Get("http://" + listener.Addr().String())
 	require.NoError(t, err)
 	defer response.Body.Close()
 	assert.Equal(t, http.StatusOK, response.StatusCode)
@@ -491,7 +491,7 @@ func Test_Server_reportsServeErrors(t *testing.T) {
 
 	select {
 	case err := <-errChan:
-		assert.Error(t, err)
+		require.Error(t, err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("Timeout waiting for serve error")
 	}

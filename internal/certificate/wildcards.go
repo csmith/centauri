@@ -3,7 +3,6 @@ package certificate
 import (
 	"context"
 	"crypto/tls"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -38,7 +37,7 @@ func NewWildcardResolver(upstream Provider, domains []string) *WildcardResolver 
 		if strings.HasPrefix(domains[i], ".") {
 			wildcards = append(wildcards, domains[i])
 		} else if len(domains[i]) > 0 {
-			wildcards = append(wildcards, fmt.Sprintf(".%s", domains[i]))
+			wildcards = append(wildcards, "."+domains[i])
 		}
 	}
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeCertManager struct {
@@ -62,7 +62,7 @@ func Test_Manager_SetRoutes_doesNotServeRouteIfNoCertificateFound(t *testing.T) 
 		manager := NewManager(certManager)
 		err := manager.SetRoutes(t.Context(), []*Route{route}, nil)
 		synctest.Wait()
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		assert.Equal(t, "example.com", certManager.subject)
 		assert.Equal(t, []string{}, certManager.altNames)
 		assert.Nil(t, manager.routeForDomain("example.com"))
@@ -72,7 +72,7 @@ func Test_Manager_SetRoutes_doesNotServeRouteIfNoCertificateFound(t *testing.T) 
 func Test_Manager_SetRoutes_servesRouteIfOldCertificateFound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		certManager := &fakeCertManager{
-			err:          fmt.Errorf("ruh roh"),
+			err:          errors.New("ruh roh"),
 			existingCert: dummyCert,
 		}
 
@@ -83,7 +83,7 @@ func Test_Manager_SetRoutes_servesRouteIfOldCertificateFound(t *testing.T) {
 		manager := NewManager(certManager)
 		err := manager.SetRoutes(t.Context(), []*Route{route}, nil)
 		synctest.Wait()
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		assert.Equal(t, "example.com", certManager.subject)
 		assert.Equal(t, []string{}, certManager.altNames)
 		assert.Equal(t, route, manager.routeForDomain("example.com"))
@@ -105,7 +105,7 @@ func Test_Manager_SetRoutes_returnsErrorIfDomainIsInvalid(t *testing.T) {
 
 func Test_Manager_routeForDomain_returnsNullIfNoRouteFound(t *testing.T) {
 	certManager := &fakeCertManager{
-		err: fmt.Errorf("ruh roh"),
+		err: errors.New("ruh roh"),
 	}
 
 	manager := NewManager(certManager)
@@ -214,7 +214,7 @@ func Test_Manager_routeForDomain_matchesCaseInsensitively(t *testing.T) {
 
 func Test_Manager_CertificateForClient_returnsNullIfNoRouteFound(t *testing.T) {
 	certManager := &fakeCertManager{
-		err: fmt.Errorf("ruh roh"),
+		err: errors.New("ruh roh"),
 	}
 
 	manager := NewManager(certManager)
@@ -239,11 +239,11 @@ func Test_Manager_CertificateForClient_returnsCertificateForDomain(t *testing.T)
 
 		res, err := manager.CertificateForClient(&tls.ClientHelloInfo{ServerName: "example.com"})
 		assert.Equal(t, dummyCert, res)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 
 		res, err = manager.CertificateForClient(&tls.ClientHelloInfo{ServerName: "test.example.com"})
 		assert.Equal(t, dummyCert, res)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 
 		res, err = manager.CertificateForClient(&tls.ClientHelloInfo{ServerName: "test.deep.example.com"})
 		assert.Equal(t, dummyCert, res)
@@ -361,7 +361,7 @@ func Test_Manager_CheckCertificates_doesNotServeUncertifiedRouteIfGetCertificate
 		_ = manager.SetRoutes(t.Context(), []*Route{route}, nil)
 		synctest.Wait()
 
-		certManager.err = fmt.Errorf("ruh roh")
+		certManager.err = errors.New("ruh roh")
 		manager.CheckCertificates(t.Context())
 		assert.Nil(t, manager.routeForDomain("example.com"))
 	})
@@ -448,7 +448,7 @@ func Test_Manager_CheckCertificates_servesRouteIfGetCertificateFails_andPrevious
 		_ = manager.SetRoutes(t.Context(), []*Route{route}, nil)
 		synctest.Wait()
 
-		certManager.err = fmt.Errorf("ruh roh")
+		certManager.err = errors.New("ruh roh")
 		manager.CheckCertificates(t.Context())
 		assert.Equal(t, route, manager.routeForDomain("example.com"))
 	})
@@ -576,7 +576,7 @@ func Test_Manager_MonitorCertificates_checksPeriodicallyUntilCancelled(t *testin
 		}
 
 		manager := NewManager(certManager)
-		assert.NoError(t, manager.SetRoutes(t.Context(), []*Route{route}, nil))
+		require.NoError(t, manager.SetRoutes(t.Context(), []*Route{route}, nil))
 		synctest.Wait()
 		certManager.subject = "" // discard the calls made while the routes were installed
 

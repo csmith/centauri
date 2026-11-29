@@ -2,9 +2,9 @@ package metrics
 
 import (
 	"crypto/tls"
-	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"chameth.com/centauri/v2/internal/proxy"
 	"github.com/prometheus/client_golang/prometheus"
@@ -112,7 +112,7 @@ func (r *Recorder) TrackResponse(fn func(*http.Response) error) func(*http.Respo
 		if route := proxy.DecisionFromContext(resp.Request.Context()).Route(); route != nil {
 			r.responseCounter.With(prometheus.Labels{
 				"route":  route.Domains[0],
-				"status": fmt.Sprintf("%d", resp.StatusCode),
+				"status": strconv.Itoa(resp.StatusCode),
 			}).Inc()
 		}
 
@@ -134,7 +134,7 @@ func (r *Recorder) TrackHello(
 		cert, err := fn(hello)
 
 		r.helloCounter.With(prometheus.Labels{
-			"known": fmt.Sprintf("%t", cert != nil),
+			"known": strconv.FormatBool(cert != nil),
 		}).Inc()
 
 		return cert, err
