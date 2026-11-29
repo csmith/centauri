@@ -160,9 +160,8 @@ func Test_NetworkSource_ErrorsOnUnsupportedVersion(t *testing.T) {
 }
 
 func Test_NetworkSource_RequiresAddress(t *testing.T) {
-	source := NewNetworkSource("")
 
-	err := source.Start(t.Context(), noopUpdater, make(chan error))
+	err := NewNetworkSource("").Start(t.Context(), noopUpdater, make(chan error))
 
 	assert.ErrorContains(t, err, "address must be specified")
 }

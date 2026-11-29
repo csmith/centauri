@@ -11,10 +11,9 @@ import (
 )
 
 func Test_NewRedisStoreFromOptions_connectsToTheServer(t *testing.T) {
-	server := miniredis.RunT(t)
 
 	store, err := NewRedisStoreFromOptions(RedisOptions{
-		Addr:      server.Addr(),
+		Addr:      miniredis.RunT(t).Addr(),
 		KeyPrefix: "centauri-test",
 	})
 	require.NoError(t, err)

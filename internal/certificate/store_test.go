@@ -52,8 +52,7 @@ func Test_Store_LoadSaveGet(t *testing.T) {
 }
 
 func Test_Store_saveCertificate_prunesExpiredCerts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "certs.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "certs.json"))
 	require.NoError(t, err, "store should load")
 
 	certs := []*Details{
@@ -93,8 +92,7 @@ func Test_Store_saveCertificate_prunesExpiredCerts(t *testing.T) {
 }
 
 func Test_Store_saveCertificate_removesDuplicates(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "certs.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "certs.json"))
 	require.NoError(t, err, "store should load")
 
 	certs := []*Details{
@@ -131,8 +129,7 @@ func Test_Store_saveCertificate_removesDuplicates(t *testing.T) {
 }
 
 func Test_Store_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "store.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")
 
 	acmeCert := &Details{
@@ -154,8 +151,7 @@ func Test_Store_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
 }
 
 func Test_Store_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "store.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")
 
 	legacyCert := &Details{
@@ -171,8 +167,7 @@ func Test_Store_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
 }
 
 func Test_Store_GetCertificate_prefersExactProviderMatchOverLegacy(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "store.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")
 
 	legacyCert := &Details{
@@ -194,8 +189,7 @@ func Test_Store_GetCertificate_prefersExactProviderMatchOverLegacy(t *testing.T)
 }
 
 func Test_Store_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "store.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")
 
 	acmeCert := &Details{
@@ -210,8 +204,7 @@ func Test_Store_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T) {
 }
 
 func Test_Store_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "store.json")
-	store, err := NewStore(path)
+	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")
 
 	selfSignedCert := &Details{

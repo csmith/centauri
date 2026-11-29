@@ -349,8 +349,7 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 		fallbackCalled = true
 	})
 
-	recorder := httptest.NewRecorder()
-	handler(recorder, newRoutedRequest(t, route, http.MethodGet), assert.AnError)
+	handler(httptest.NewRecorder(), newRoutedRequest(t, route, http.MethodGet), assert.AnError)
 
 	assert.True(t, fallbackCalled)
 }

@@ -48,8 +48,7 @@ func Test_WildcardResolver_GetCertificate_passesRequestThroughIfNoDomainsConfigu
 		certificate: dummyCert,
 		err:         errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, nil)
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{
+	cert, err := NewWildcardResolver(upstream, nil).GetCertificate(t.Context(), "supplier", "example.com", []string{
 		"foo.example.com",
 		"bar.example.com",
 	})
@@ -66,8 +65,12 @@ func Test_WildcardResolver_GetCertificate_modifiesWildcardDomains(t *testing.T) 
 		certificate: dummyCert,
 		err:         errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.example.com", []string{"bar.example.org"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetCertificate(
+		t.Context(),
+		"supplier",
+		"foo.example.com",
+		[]string{"bar.example.org"},
+	)
 
 	assert.Equal(t, upstream.certificate, cert)
 	assert.Equal(t, upstream.err, err)
@@ -81,8 +84,10 @@ func Test_WildcardResolver_GetCertificate_doesNotModifySubdomains(t *testing.T) 
 		certificate: dummyCert,
 		err:         errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.bar.example.com", []string{
+	cert, err := NewWildcardResolver(upstream, []string{
+		"example.com",
+		".example.org",
+	}).GetCertificate(t.Context(), "supplier", "foo.bar.example.com", []string{
 		"foo.bar.example.org",
 	})
 
@@ -98,8 +103,12 @@ func Test_WildcardResolver_GetCertificate_doesNotModifyRootDomains(t *testing.T)
 		certificate: dummyCert,
 		err:         errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{"example.org"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetCertificate(
+		t.Context(),
+		"supplier",
+		"example.com",
+		[]string{"example.org"},
+	)
 
 	assert.Equal(t, upstream.certificate, cert)
 	assert.Equal(t, upstream.err, err)
@@ -113,8 +122,12 @@ func Test_WildcardResolver_GetCertificate_doesNotModifyOtherDomains(t *testing.T
 		certificate: dummyCert,
 		err:         errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.net", []string{"example.org.example.net"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetCertificate(
+		t.Context(),
+		"supplier",
+		"example.net",
+		[]string{"example.org.example.net"},
+	)
 
 	assert.Equal(t, upstream.certificate, cert)
 	assert.Equal(t, upstream.err, err)
@@ -128,8 +141,7 @@ func Test_WildcardResolver_GetExistingCertificate_passesRequestThroughIfNoDomain
 		existingCert: dummyCert,
 		err:          errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, nil)
-	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{
+	cert, err := NewWildcardResolver(upstream, nil).GetExistingCertificate("supplier", "example.com", []string{
 		"foo.example.com",
 		"bar.example.com",
 	})
@@ -146,8 +158,11 @@ func Test_WildcardResolver_GetExistingCertificate_modifiesWildcardDomains(t *tes
 		existingCert: dummyCert,
 		err:          errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetExistingCertificate("supplier", "foo.example.com", []string{"bar.example.org"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetExistingCertificate(
+		"supplier",
+		"foo.example.com",
+		[]string{"bar.example.org"},
+	)
 
 	assert.Equal(t, upstream.existingCert, cert)
 	assert.Equal(t, upstream.err, err)
@@ -161,8 +176,11 @@ func Test_WildcardResolver_GetExistingCertificate_doesNotModifySubdomains(t *tes
 		existingCert: dummyCert,
 		err:          errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetExistingCertificate("supplier", "foo.bar.example.com", []string{"foo.bar.example.org"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetExistingCertificate(
+		"supplier",
+		"foo.bar.example.com",
+		[]string{"foo.bar.example.org"},
+	)
 
 	assert.Equal(t, upstream.existingCert, cert)
 	assert.Equal(t, upstream.err, err)
@@ -176,8 +194,11 @@ func Test_WildcardResolver_GetExistingCertificate_doesNotModifyRootDomains(t *te
 		existingCert: dummyCert,
 		err:          errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{"example.org"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetExistingCertificate(
+		"supplier",
+		"example.com",
+		[]string{"example.org"},
+	)
 
 	assert.Equal(t, upstream.existingCert, cert)
 	assert.Equal(t, upstream.err, err)
@@ -191,8 +212,11 @@ func Test_WildcardResolver_GetExistingCertificate_doesNotModifyOtherDomains(t *t
 		existingCert: dummyCert,
 		err:          errors.New("an upstream error, oh my"),
 	}
-	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetExistingCertificate("supplier", "example.net", []string{"example.org.example.net"})
+	cert, err := NewWildcardResolver(upstream, []string{"example.com", ".example.org"}).GetExistingCertificate(
+		"supplier",
+		"example.net",
+		[]string{"example.org.example.net"},
+	)
 
 	assert.Equal(t, upstream.existingCert, cert)
 	assert.Equal(t, upstream.err, err)

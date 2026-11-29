@@ -116,11 +116,20 @@ func Test_Manager_GetCertificate_retrievesFromStoreIfValid(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -159,9 +168,12 @@ func Test_Manager_GetCertificate_updatesStapleIfTooOld(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -186,9 +198,12 @@ func Test_Manager_GetCertificate_ignoresStapleIfCertDoesntRequire(t *testing.T) 
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -209,11 +224,15 @@ func Test_Manager_GetCertificate_returnsErrorIfStaplingFails(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{err: errors.New("oops")}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{err: errors.New("oops")},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 
@@ -228,11 +247,20 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingAfterStaplingFails(t *testi
 	}
 
 	store := &fakeStore{certificate: cert, err: errors.New("oops")}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.Error(t, err)
 }
 
@@ -249,9 +277,12 @@ func Test_Manager_GetCertificate_obtainsCertificateIfMissing(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -276,9 +307,12 @@ func Test_Manager_GetCertificate_updatesARIWhenObtaining(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert, supplier.renewalInfoCert, "should call UpdateRenewalInfo with new certificate")
 }
@@ -296,9 +330,12 @@ func Test_Manager_GetCertificate_obtainsCertificateIfValidityTooShort(t *testing
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -322,9 +359,12 @@ func Test_Manager_GetCertificate_updatesARIIfStale(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert, supplier.renewalInfoCert, "should call UpdateRenewalInfo with certificate")
 	assert.Equal(t, cert, store.savedCert, "should save certificate after ARI update")
@@ -344,9 +384,12 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	c, err := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -358,11 +401,15 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 
 func Test_Manager_GetCertificate_returnsErrorIfSupplierFails(t *testing.T) {
 	store := &fakeStore{}
-	supplier := &fakeSupplier{err: errors.New("oops")}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{err: errors.New("oops")},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 
@@ -377,11 +424,15 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingNewCertFails(t *testing.T) 
 	}
 
 	store := &fakeStore{err: errors.New("oops")}
-	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{certificate: cert},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 
@@ -398,7 +449,7 @@ func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) 
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
+	c, err := NewManager(
 		store,
 		map[string]Supplier{
 			"test":  supplier,
@@ -406,9 +457,7 @@ func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) 
 		},
 		[]string{"other"},
 		true,
-	)
-
-	c, err := manager.GetCertificate(t.Context(), "test", "example.com", []string{"example.net"})
+	).GetCertificate(t.Context(), "test", "example.com", []string{"example.net"})
 	require.NoError(t, err)
 	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
 	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
@@ -420,7 +469,8 @@ func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) 
 }
 
 func Test_Manager_GetCertificate_errorsIfPreferredSupplierNotFound(t *testing.T) {
-	manager := NewManager(
+
+	_, err := NewManager(
 		&fakeStore{},
 		map[string]Supplier{
 			"test":  &fakeSupplier{},
@@ -428,14 +478,13 @@ func Test_Manager_GetCertificate_errorsIfPreferredSupplierNotFound(t *testing.T)
 		},
 		[]string{"other"},
 		true,
-	)
-
-	_, err := manager.GetCertificate(t.Context(), "another", "example.com", []string{"example.net"})
+	).GetCertificate(t.Context(), "another", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 
 func Test_Manager_GetCertificate_errorsIfNoSuppliersFound(t *testing.T) {
-	manager := NewManager(
+
+	_, err := NewManager(
 		&fakeStore{},
 		map[string]Supplier{
 			"test":  &fakeSupplier{},
@@ -443,9 +492,7 @@ func Test_Manager_GetCertificate_errorsIfNoSuppliersFound(t *testing.T) {
 		},
 		[]string{"one", "two", "three"},
 		true,
-	)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	).GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 
@@ -493,11 +540,20 @@ func Test_Manager_GetCertificate_acquiresLockWhenGettingCert(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.True(t, store.lockedOnGet)
 }
@@ -513,11 +569,20 @@ func Test_Manager_GetCertificate_releasesLockOnCompletion(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(
+		t.Context(),
+		"",
+		"example.com",
+		[]string{"example.net"},
+	)
 	require.NoError(t, err)
 	assert.False(t, store.locked)
 }
@@ -535,11 +600,15 @@ func Test_Manager_GetCertificate_holdsLockWhenSaving(t *testing.T) {
 	}
 
 	store := &fakeStore{}
-	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{certificate: cert},
+		},
+		[]string{"test"},
+		true,
+	).GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
 	assert.True(t, store.lockedOnSave)
 }
@@ -565,16 +634,14 @@ func Test_Manager_GetExistingCertificate_retrievesFromStore(t *testing.T) {
 				requiresStaple: &tr,
 			}
 
-			manager := NewManager(
+			c, err := NewManager(
 				&fakeStore{certificate: cert},
 				map[string]Supplier{
 					"test": &fakeSupplier{},
 				},
 				[]string{"test"},
 				true,
-			)
-
-			c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
+			).GetExistingCertificate("", "example.com", []string{"example.net"})
 			require.NoError(t, err)
 			assert.Equal(
 				t,
@@ -598,11 +665,15 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenExpired(t *testing.T) {
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
+	c, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
 	assert.Nil(t, c)
 }
@@ -618,33 +689,45 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenNotStapled(t *testing.T) 
 	}
 
 	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
+	c, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
 	assert.Nil(t, c)
 }
 
 func Test_Manager_GetExistingCertificate_returnsNilWhenNoCertificateExists(t *testing.T) {
 	store := &fakeStore{certificate: nil}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
+	c, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
 	assert.Nil(t, c)
 }
 
 func Test_Manager_GetExistingCertificate_errorsWhenSupplierInvalid(t *testing.T) {
 	store := &fakeStore{certificate: nil}
-	supplier := &fakeSupplier{}
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	_, err := manager.GetExistingCertificate("blah", "example.com", []string{"example.net"})
+	_, err := NewManager(
+		store,
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
+		[]string{"test"},
+		true,
+	).GetExistingCertificate("blah", "example.com", []string{"example.net"})
 	require.Error(t, err)
 }
 

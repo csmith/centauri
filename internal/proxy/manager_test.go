@@ -92,8 +92,7 @@ func Test_Manager_SetRoutes_servesRouteIfOldCertificateFound(t *testing.T) {
 }
 
 func Test_Manager_SetRoutes_returnsErrorIfDomainIsInvalid(t *testing.T) {
-	manager := NewManager(nil)
-	err := manager.SetRoutes(
+	err := NewManager(nil).SetRoutes(
 		t.Context(),
 		[]*Route{{
 			Domains: []string{"example..com"},
@@ -104,22 +103,19 @@ func Test_Manager_SetRoutes_returnsErrorIfDomainIsInvalid(t *testing.T) {
 }
 
 func Test_Manager_routeForDomain_returnsNullIfNoRouteFound(t *testing.T) {
-	certManager := &fakeCertManager{
-		err: errors.New("ruh roh"),
-	}
 
-	manager := NewManager(certManager)
-	res := manager.routeForDomain("example.com")
+	res := NewManager(&fakeCertManager{
+		err: errors.New("ruh roh"),
+	}).routeForDomain("example.com")
 	assert.Nil(t, res)
 }
 
 func Test_Manager_routeForDomain_returnsFallbackIfSpecified(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		route := &Route{
 			Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
 		}
@@ -177,11 +173,10 @@ func Test_Manager_SetRoutes_concurrentWithLookupsOfFallback(t *testing.T) {
 
 func Test_Manager_routeForDomain_returnsCertificateForDomain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		route := &Route{
 			Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
 		}
@@ -196,11 +191,10 @@ func Test_Manager_routeForDomain_returnsCertificateForDomain(t *testing.T) {
 
 func Test_Manager_routeForDomain_matchesCaseInsensitively(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		route := &Route{
 			Domains: []string{"ExAmPlE.com"},
 		}
@@ -213,23 +207,20 @@ func Test_Manager_routeForDomain_matchesCaseInsensitively(t *testing.T) {
 }
 
 func Test_Manager_CertificateForClient_returnsNullIfNoRouteFound(t *testing.T) {
-	certManager := &fakeCertManager{
-		err: errors.New("ruh roh"),
-	}
 
-	manager := NewManager(certManager)
-	res, err := manager.CertificateForClient(&tls.ClientHelloInfo{ServerName: "example.com"})
+	res, err := NewManager(&fakeCertManager{
+		err: errors.New("ruh roh"),
+	}).CertificateForClient(&tls.ClientHelloInfo{ServerName: "example.com"})
 	assert.Nil(t, res)
 	assert.NoError(t, err)
 }
 
 func Test_Manager_CertificateForClient_returnsCertificateForDomain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		route := &Route{
 			Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
 		}
@@ -253,11 +244,10 @@ func Test_Manager_CertificateForClient_returnsCertificateForDomain(t *testing.T)
 
 func Test_Manager_CertificateForClient_returnsCertificateForFallbackDomainIfSpecified(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		route := &Route{
 			Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
 		}
@@ -284,11 +274,10 @@ func Test_Manager_CertificateForClient_returnsErrorIfNoProviderConfigured(t *tes
 
 func Test_Manager_SetRoutes_setsCertificateOnRoutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		_ = manager.SetRoutes(
 			t.Context(),
 			[]*Route{{
@@ -325,11 +314,10 @@ func Test_Manager_SetRoutes_ignoresCertificateIfProviderNotConfigured(t *testing
 
 func Test_Manager_SetRoutes_removesPreviousRoutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &fakeCertManager{
-			certificate: dummyCert,
-		}
 
-		manager := NewManager(certManager)
+		manager := NewManager(&fakeCertManager{
+			certificate: dummyCert,
+		})
 		_ = manager.SetRoutes(
 			t.Context(),
 			[]*Route{{
@@ -458,8 +446,7 @@ func Test_Manager_CheckCertificates_passesSupplierSpecifiedByRoute(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		certManager := &fakeCertManager{}
 
-		manager := NewManager(certManager)
-		_ = manager.SetRoutes(
+		_ = NewManager(certManager).SetRoutes(
 			t.Context(),
 			[]*Route{{
 				Domains:  []string{"test.deep.example.com", "test.example.com", "example.com"},
@@ -478,8 +465,7 @@ func Test_Manager_SetRoutes_usesSubjectWhenSet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		certManager := &fakeCertManager{}
 
-		manager := NewManager(certManager)
-		_ = manager.SetRoutes(
+		_ = NewManager(certManager).SetRoutes(
 			t.Context(),
 			[]*Route{{
 				Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
@@ -498,8 +484,7 @@ func Test_Manager_SetRoutes_fallsBackToDomainsWhenSubjectNotSet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		certManager := &fakeCertManager{}
 
-		manager := NewManager(certManager)
-		_ = manager.SetRoutes(
+		_ = NewManager(certManager).SetRoutes(
 			t.Context(),
 			[]*Route{{
 				Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},

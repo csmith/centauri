@@ -42,14 +42,14 @@ func Test_Context_CreateProxy_proxiesToUpstream(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: upstream.Listener.Addr().String()},
-		},
-	})
-
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: upstream.Listener.Addr().String()},
+			},
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/foo/bar", nil)
@@ -67,14 +67,15 @@ func Test_Context_CreateProxy_proxiesToUpstream(t *testing.T) {
 }
 
 func Test_Context_CreateProxy_returnsBadGatewayWhenUpstreamUnreachable(t *testing.T) {
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: "127.0.0.1:1"},
-		},
-	})
 
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: "127.0.0.1:1"},
+			},
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL, nil)
@@ -98,17 +99,17 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamWhenUpstreamUnreachable
 	}))
 	defer errorUpstream.Close()
 
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: "127.0.0.1:1"},
-		},
-		ErrorMappings: []proxy.ErrorMapping{
-			{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()},
-		},
-	})
-
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: "127.0.0.1:1"},
+			},
+			ErrorMappings: []proxy.ErrorMapping{
+				{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()},
+			},
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/widgets/3", nil)
@@ -138,17 +139,17 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamForUpstreamErrorStatuse
 	}))
 	defer errorUpstream.Close()
 
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: upstream.Listener.Addr().String()},
-		},
-		ErrorMappings: []proxy.ErrorMapping{
-			{Status: http.StatusNotFound, Upstream: errorUpstream.Listener.Addr().String()},
-		},
-	})
-
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: upstream.Listener.Addr().String()},
+			},
+			ErrorMappings: []proxy.ErrorMapping{
+				{Status: http.StatusNotFound, Upstream: errorUpstream.Listener.Addr().String()},
+			},
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/widgets/3", nil)
@@ -170,17 +171,17 @@ func Test_Context_CreateProxy_fallsBackToDefaultPageWhenErrorUpstreamUnreachable
 	address := errorUpstream.Listener.Addr().String()
 	errorUpstream.Close()
 
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: "127.0.0.1:1"},
-		},
-		ErrorMappings: []proxy.ErrorMapping{
-			{Status: http.StatusBadGateway, Upstream: address},
-		},
-	})
-
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: "127.0.0.1:1"},
+			},
+			ErrorMappings: []proxy.ErrorMapping{
+				{Status: http.StatusBadGateway, Upstream: address},
+			},
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL, nil)
@@ -354,15 +355,16 @@ func Test_Context_CreateProxy_tunnelsWebSocketUpgrades(t *testing.T) {
 }
 
 func Test_Context_CreateProxy_redirectsSecondaryDomainsToPrimary(t *testing.T) {
-	ctx := newTestContext(t, &proxy.Route{
-		Domains: []string{"example.com", "www.example.com"},
-		Upstreams: []proxy.Upstream{
-			{Host: "127.0.0.1:1"},
-		},
-		RedirectToPrimary: true,
-	})
 
-	proxyServer := httptest.NewServer(ctx.createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com", "www.example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: "127.0.0.1:1"},
+			},
+			RedirectToPrimary: true,
+		}).createProxy(),
+	)
 	defer proxyServer.Close()
 
 	client := &http.Client{
@@ -384,9 +386,8 @@ func Test_Context_CreateProxy_redirectsSecondaryDomainsToPrimary(t *testing.T) {
 }
 
 func Test_Context_CreateRedirector_redirectsToHttps(t *testing.T) {
-	ctx := newTestContext(t)
 
-	redirector := httptest.NewServer(ctx.createRedirector())
+	redirector := httptest.NewServer(newTestContext(t).createRedirector())
 	defer redirector.Close()
 
 	client := &http.Client{
