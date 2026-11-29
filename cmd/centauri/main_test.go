@@ -103,8 +103,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 	res.Body.Close()
 	assert.Contains(t, string(b), "This is the upstream on "+upstream1)
 
-	updatedConfig := []byte("route example.com\n    upstream " + upstream2 + "\n")
-	configUpdateChan <- updatedConfig
+	configUpdateChan <- []byte("route example.com\n    upstream " + upstream2 + "\n")
 
 	time.Sleep(2 * time.Second)
 
@@ -153,10 +152,9 @@ func Test_Run_ProxiesToUpstream(t *testing.T) {
 }
 
 func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
-	upstream := startStaticServer(t)
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER": "selfsigned",
 	})
 
@@ -174,10 +172,9 @@ func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
 }
 
 func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T) {
-	upstream := startStaticServer(t)
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER":            "selfsigned",
 		"TRUSTED_DOWNSTREAMS": "127.0.0.0/8",
 	})
@@ -207,10 +204,9 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 }
 
 func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T) {
-	upstream := startStaticServer(t)
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER":            "selfsigned",
 		"TRUSTED_DOWNSTREAMS": "192.168.1.0/24",
 	})
@@ -241,10 +237,9 @@ func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T
 }
 
 func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
-	upstream := startStaticServer(t)
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER": "selfsigned",
 	})
 
@@ -411,17 +406,21 @@ func Test_Run_OnError_DoesNotPassClientForwardedHeadersForRejectedUpgrade(t *tes
 func Test_Run_OnError_FollowsRedirectFromErrorUpstream(t *testing.T) {
 	// The error upstream responds with a redirect; Centauri should follow it itself and serve the
 	// final response, rather than passing the redirect on to the client.
-	errorUpstream := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/final" {
-			w.WriteHeader(http.StatusOK)
-			w.Write([]byte("the error page after a redirect"))
-			return
-		}
-		http.Redirect(w, r, "/final", http.StatusFound)
-	}))
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"CONFIG": writeConfig(
+			t,
+			"on-error.conf",
+			"ERROR_UPSTREAM",
+			startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/final" {
+					w.WriteHeader(http.StatusOK)
+					w.Write([]byte("the error page after a redirect"))
+					return
+				}
+				http.Redirect(w, r, "/final", http.StatusFound)
+			})),
+		),
 		"PROVIDER": "selfsigned",
 	})
 
@@ -484,14 +483,18 @@ func Test_Run_OnError_DoesNotFollowRedirectToUnconfiguredHost(t *testing.T) {
 
 func Test_Run_OnError_PassesHeadersFromErrorUpstream(t *testing.T) {
 	// Headers set by the error upstream (such as Content-Type) should be served to the client.
-	errorUpstream := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"error":"bad gateway"}`))
-	}))
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"CONFIG": writeConfig(
+			t,
+			"on-error.conf",
+			"ERROR_UPSTREAM",
+			startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				w.Write([]byte(`{"error":"bad gateway"}`))
+			})),
+		),
 		"PROVIDER": "selfsigned",
 	})
 
@@ -848,10 +851,9 @@ func Test_Run_UsesSubjectForCertificateNames(t *testing.T) {
 }
 
 func Test_Run_RedirectsHttpToHttps(t *testing.T) {
-	upstream := startStaticServer(t)
 
 	c := startCentauri(t, map[string]string{
-		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER": "selfsigned",
 	})
 

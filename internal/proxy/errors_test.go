@@ -345,11 +345,10 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 	rewriter := newTestRewriter()
 
 	fallbackCalled := false
-	handler := rewriter.RewriteError(func(w http.ResponseWriter, r *http.Request, err error) {
-		fallbackCalled = true
-	})
 
-	handler(httptest.NewRecorder(), newRoutedRequest(t, route, http.MethodGet), assert.AnError)
+	rewriter.RewriteError(func(w http.ResponseWriter, r *http.Request, err error) {
+		fallbackCalled = true
+	})(httptest.NewRecorder(), newRoutedRequest(t, route, http.MethodGet), assert.AnError)
 
 	assert.True(t, fallbackCalled)
 }

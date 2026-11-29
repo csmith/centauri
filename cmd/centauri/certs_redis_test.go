@@ -34,10 +34,8 @@ func Test_Run_ErrorsIfRedisCertificateStoreUnreachable(t *testing.T) {
 func Test_Run_UsesRedisCertificateStore(t *testing.T) {
 	server := miniredis.RunT(t)
 
-	upstream := startStaticServer(t)
-
 	c := startCentauri(t, map[string]string{
-		"CONFIG":                 writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"CONFIG":                 writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
 		"PROVIDER":               "selfsigned",
 		"CERTIFICATE_STORE_TYPE": "redis",
 		"REDIS_ADDRESS":          server.Addr(),

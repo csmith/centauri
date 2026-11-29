@@ -268,8 +268,12 @@ func checkCertificatesOnConnect(ctx context.Context, connected <-chan struct{}, 
 }
 
 func initLogging() {
-	logger := slogflags.Logger(slogflags.WithOldLogLevel(slog.LevelDebug), slogflags.WithSetDefault(true))
-	log.SetDefault(logger.With("component", "lego"))
+	log.SetDefault(
+		slogflags.Logger(slogflags.WithOldLogLevel(slog.LevelDebug), slogflags.WithSetDefault(true)).With(
+			"component",
+			"lego",
+		),
+	)
 }
 
 func createFrontend(name string) (frontend.Frontend, error) {
