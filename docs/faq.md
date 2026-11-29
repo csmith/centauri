@@ -21,6 +21,13 @@ treat them as equivalent to the same name with hyphens.
 Requests to upgrade to `h2c` are passed on as ordinary requests, as requests
 sent over an upgraded connection would bypass this.
 
+On the Tailscale frontend, browser requests with unsafe methods (such as
+`POST`) from other origins are rejected unless they come from one of the
+[trusted origins](setup.md#tailscale_trusted_origins), so other sites can't
+use the `Tailscale-User-*` headers to act as the user. Requests with safe
+methods, including WebSocket handshakes, still carry the headers, so upstreams
+that trust them should check the `Origin` of WebSocket connections themselves.
+
 If the request comes from a [trusted downstream](setup.md#trusted_downstreams),
 its `X-Forwarded-*` headers are passed on as described there.
 

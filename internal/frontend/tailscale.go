@@ -31,6 +31,11 @@ func (t *tailscaleFrontend) Serve(ctx *Context) error {
 		return fmt.Errorf("unknown value for tailscale mode: %v (accepted: http, https)", t.options.Mode)
 	}
 
+	proxyHandler, err := protectCrossOrigin(ctx.createProxy(), t.options.TrustedOrigins)
+	if err != nil {
+		return err
+	}
+
 	t.tailscale = tailscale.NewServer(
 		t.options.Hostname,
 		t.options.Dir,
@@ -52,7 +57,7 @@ func (t *tailscaleFrontend) Serve(ctx *Context) error {
 			"frontend", "tailscale",
 		)
 
-		if err := t.startHttpServer(ctx, ctx.createProxy()); err != nil {
+		if err := t.startHttpServer(ctx, proxyHandler); err != nil {
 			return err
 		}
 	} else {
@@ -67,7 +72,7 @@ func (t *tailscaleFrontend) Serve(ctx *Context) error {
 			return err
 		}
 
-		if err := t.startHttpsServer(ctx); err != nil {
+		if err := t.startHttpsServer(ctx, proxyHandler); err != nil {
 			return err
 		}
 	}
@@ -100,15 +105,28 @@ func (t *tailscaleFrontend) startHttpServer(ctx *Context, handler http.Handler) 
 	return nil
 }
 
-func (t *tailscaleFrontend) startHttpsServer(ctx *Context) error {
+func (t *tailscaleFrontend) startHttpsServer(ctx *Context, handler http.Handler) error {
 	tlsListener, err := t.tailscale.Listen("tcp", ":443")
 	if err != nil {
 		return err
 	}
 
-	t.tlsServer = NewServer(ctx.createProxy(), ctx.ErrChan, ctx.IdleTimeout)
+	t.tlsServer = NewServer(handler, ctx.ErrChan, ctx.IdleTimeout)
 	go t.tlsServer.Start(tls.NewListener(tlsListener, ctx.createTLSConfig()))
 	return nil
+}
+
+// protectCrossOrigin rejects cross-origin requests with unsafe methods from browsers, except from
+// the trusted origins. Requests from the user's device carry their identity whichever page made
+// them, so this stops other sites acting as the user.
+func protectCrossOrigin(handler http.Handler, trustedOrigins []string) (http.Handler, error) {
+	protection := http.NewCrossOriginProtection()
+	for _, origin := range trustedOrigins {
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			return nil, fmt.Errorf("invalid tailscale trusted origin: %w", err)
+		}
+	}
+	return protection.Handler(handler), nil
 }
 
 type tailscaleHeaderDecorator struct {

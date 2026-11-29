@@ -74,7 +74,12 @@ var (
 		"http",
 		"Whether to serve plain http on tailscale networks, or https with a redirect from http",
 	)
-	tailscaleDir = flag.String("tailscale-dir", "", "Directory to use to persist tailscale state")
+	tailscaleDir            = flag.String("tailscale-dir", "", "Directory to use to persist tailscale state")
+	tailscaleTrustedOrigins = flag.String(
+		"tailscale-trusted-origins",
+		"",
+		"Space separated list of origins allowed to make cross-origin requests to the tailscale frontend",
+	)
 
 	redisAddress = flag.String(
 		"redis-address",
@@ -282,10 +287,11 @@ func createFrontend(name string) (frontend.Frontend, error) {
 		return frontend.NewTCP(*httpPort, *httpsPort)
 	case "tailscale":
 		return frontend.NewTailscale(frontend.TailscaleOptions{
-			Hostname: *tailscaleHostname,
-			AuthKey:  *tailscaleKey,
-			Mode:     *tailscaleMode,
-			Dir:      *tailscaleDir,
+			Hostname:       *tailscaleHostname,
+			AuthKey:        *tailscaleKey,
+			Mode:           *tailscaleMode,
+			Dir:            *tailscaleDir,
+			TrustedOrigins: strings.Fields(*tailscaleTrustedOrigins),
 		})
 	default:
 		return nil, fmt.Errorf("unknown frontend: %s", name)

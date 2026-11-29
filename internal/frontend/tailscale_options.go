@@ -11,4 +11,7 @@ type TailscaleOptions struct {
 	Mode string
 	// Dir is the directory used to persist tailscale state.
 	Dir string
+	// TrustedOrigins are origins, such as "https://app.example.ts.net", whose pages may make
+	// cross-origin requests with unsafe methods to the frontend.
+	TrustedOrigins []string
 }

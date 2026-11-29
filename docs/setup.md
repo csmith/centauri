@@ -310,6 +310,19 @@ to the tailnet when Centauri is restarted (unless you provide a reusable
 
 If not specified, Tailscale will create a dir under the user config directory.
 
+### `TAILSCALE_TRUSTED_ORIGINS`
+
+- **Default**: -
+
+A space-separated list of origins, such as `https://app.example.ts.net`, whose
+pages may make cross-origin requests to Centauri's Tailscale frontend.
+
+Centauri passes the Tailscale user's identity to upstreams on every request
+from their device, whichever page made it. To stop other sites acting as the
+user, the Tailscale frontend rejects requests with unsafe methods (such as
+`POST`) that the browser marks as coming from another origin. List an origin
+here if one of your services needs to make such requests to another.
+
 ## Redis certificate store options
 
 When using the `redis` certificate store, the following options are used:

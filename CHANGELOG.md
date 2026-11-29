@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Tailscale frontend now rejects cross-origin browser requests with unsafe
+  methods, which let other sites act as the Tailscale user; allow specific
+  origins with `TAILSCALE_TRUSTED_ORIGINS`
 - Single DNS provider builds now use lego's own build tags (e.g.
   `-tags lego_dnslight,lego_dns_httpreq`); the old `lego_httpreq` style tags
   still work for now
