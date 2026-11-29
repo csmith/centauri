@@ -188,6 +188,7 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Port", "8443")
 	req.Header.Set("X_forwarded_prefix", "/underscore")
+	req.Header.Set("X.Forwarded.Prefix", "/dotted")
 
 	res, err := proxyDo(c.httpsPort, req)
 	require.NoError(t, err)
@@ -201,6 +202,7 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 	assert.Contains(t, string(b), "X-Forwarded-Proto: https\n")
 	assert.Contains(t, string(b), "X-Forwarded-Port: 8443\n")
 	assert.NotContains(t, string(b), "/underscore")
+	assert.NotContains(t, string(b), "/dotted")
 }
 
 func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T) {
@@ -259,6 +261,8 @@ func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 	req.Header.Set("Tailscale-App-Capabilities", "{}")
 	req.Header.Set("X_real_ip", "1.3.3.7")
 	req.Header.Set("Tailscale_user_login", "acidburn")
+	req.Header.Set("X.Real.IP", "1.3.3.7")
+	req.Header.Set("Tailscale.User.Login", "acidburn")
 	req.Header.Set("X-Forwarded-Port", "31337")
 	req.Header.Set("Cf-Connecting-Ip", "1.3.3.7")
 	req.Header.Set("X-Original-Url", "/admin")

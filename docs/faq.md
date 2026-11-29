@@ -15,8 +15,9 @@ Centauri removes any client-supplied headers that upstreams might trust
 to identify the client or the original request, before setting its own
 values for the ones above. This includes any `X-Forwarded-*` or `Tailscale-*`
 header, and others such as `X-Real-IP`, `Forwarded` and `CF-Connecting-IP`.
-Headers with an underscore in their name are always removed, as some
-upstreams treat them as equivalent to the same name with hyphens.
+Headers with anything other than letters, digits and hyphens in their name
+(such as `X_Real_IP` or `X.Real.IP`) are always removed, as some upstreams
+treat them as equivalent to the same name with hyphens.
 Requests to upgrade to `h2c` are passed on as ordinary requests, as requests
 sent over an upgraded connection would bypass this.
 

@@ -9,6 +9,8 @@
   and changes to the ACME email being ignored
 - Fix `h2c` upgrades being passed to upstreams, which could let requests over
   the upgraded connection bypass header sanitising
+- Fix headers with dots in their names (e.g. `X.Real.IP`) being passed to
+  upstreams, which some treat as the hyphenated header
 - Fix config reloads during a certificate check starting overlapping checks,
   which could request certificates for removed routes and repeat failing ones
 - Fix new routes whose first certificate request failed not being retried for

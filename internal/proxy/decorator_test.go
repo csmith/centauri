@@ -30,6 +30,11 @@ func Test_bannedHeader(t *testing.T) {
 		{"Tailscale_User_Login", true},
 		{"Some_Header", true},
 		{"_", true},
+		{"X.Real.IP", true},
+		{"Tailscale.User.Login", true},
+		{"CF.Connecting.IP", true},
+		{"X-Real~IP", true},
+		{"X-Custom-2", false},
 		{"X-Real-IP-Info", false},
 		{"Forwarded-Thing", false},
 		{"X-Forwarded", false},
@@ -70,6 +75,7 @@ func Test_sanitiseHeaders(t *testing.T) {
 func Fuzz_sanitiseHeaders(f *testing.F) {
 	f.Add("X-Real-IP", "Accept")
 	f.Add("Tailscale_User_Login", "X-Forwarded-Port")
+	f.Add("X.Forwarded.For", "Accept")
 	f.Fuzz(
 		func(t *testing.T, a, b string) {
 			headers := http.Header{
@@ -99,6 +105,7 @@ func Test_XForwardedForDecorator_passesOtherForwardedHeadersFromTrustedDownstrea
 				"X-Forwarded-Port":   {"8443"},
 				"X-Forwarded-Prefix": {"/a", "/b"},
 				"X_forwarded_server": {"underscore"},
+				"X.Forwarded.Server": {"dotted"},
 				"X-Forwarded-Server": {"hop"},
 				"X-Forwarded-Host":   {"previous-hop.example.com"},
 				"Connection":         {"keep-alive, X-Forwarded-Server, X-Forwarded-Host"},
@@ -119,6 +126,7 @@ func Test_XForwardedForDecorator_passesOtherForwardedHeadersFromTrustedDownstrea
 		assert.Empty(t, reqOut.Header.Values("X-Forwarded-Server"))
 		assert.Equal(t, "example.com", reqOut.Header.Get("X-Forwarded-Host"))
 		assert.NotContains(t, reqOut.Header, "X_forwarded_server")
+		assert.NotContains(t, reqOut.Header, "X.Forwarded.Server")
 		assert.Empty(t, reqOut.Header.Values("X-Real-IP"))
 	}
 }

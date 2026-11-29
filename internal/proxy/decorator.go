@@ -46,10 +46,10 @@ var bannedHeaderNames = []string{
 }
 
 // bannedHeader reports whether a client-supplied header with the given name must be removed before
-// the request is sent to an upstream. Any name containing an underscore is banned, as some upstreams
-// treat underscores and hyphens as equivalent.
+// the request is sent to an upstream. Names with characters other than letters, digits and hyphens
+// are banned, as some upstreams treat them as equivalent to hyphens.
 func bannedHeader(name string) bool {
-	if strings.Contains(name, "_") {
+	if !plainHeaderName(name) {
 		return true
 	}
 	name = strings.ToLower(name)
@@ -67,7 +67,17 @@ func bannedHeader(name string) bool {
 // forwardingHeader reports whether name is an X-Forwarded-* header that may be passed on from a
 // trusted downstream.
 func forwardingHeader(name string) bool {
-	return strings.HasPrefix(strings.ToLower(name), "x-forwarded-") && !strings.Contains(name, "_")
+	return strings.HasPrefix(strings.ToLower(name), "x-forwarded-") && plainHeaderName(name)
+}
+
+// plainHeaderName reports whether name consists only of ASCII letters, digits and hyphens.
+func plainHeaderName(name string) bool {
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // sanitiseHeaders deletes every banned header from h, returning the names it removed.
