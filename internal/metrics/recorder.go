@@ -57,31 +57,6 @@ func NewRecorder() *Recorder {
 	return r
 }
 
-// registerMetrics registers the various metrics we will record with the prometheus registry
-func (r *Recorder) registerMetrics() {
-	// Centauri-specific metrics
-	if err := r.registry.Register(r.helloCounter); err != nil {
-		slog.Error("Failed to register hello counter", "error", err)
-	}
-
-	if err := r.registry.Register(r.responseCounter); err != nil {
-		slog.Error("Failed to register response counter", "error", err)
-	}
-
-	if err := r.registry.Register(r.blockedUpstream); err != nil {
-		slog.Error("Failed to register blocked upstream counter", "error", err)
-	}
-
-	// Prometheus-supplied general process metrics
-	if err := r.registry.Register(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{})); err != nil {
-		slog.Error("Failed to register process collector", "error", err)
-	}
-
-	if err := r.registry.Register(collectors.NewGoCollector()); err != nil {
-		slog.Error("Failed to register go collector", "error", err)
-	}
-}
-
 // Handler returns a HTTP handler that will provide prometheus metrics.
 func (r *Recorder) Handler() http.Handler {
 	return promhttp.InstrumentMetricHandler(r.registry, promhttp.HandlerFor(r.registry, promhttp.HandlerOpts{}))
@@ -138,5 +113,30 @@ func (r *Recorder) TrackHello(
 		}).Inc()
 
 		return cert, err
+	}
+}
+
+// registerMetrics registers the various metrics we will record with the prometheus registry
+func (r *Recorder) registerMetrics() {
+	// Centauri-specific metrics
+	if err := r.registry.Register(r.helloCounter); err != nil {
+		slog.Error("Failed to register hello counter", "error", err)
+	}
+
+	if err := r.registry.Register(r.responseCounter); err != nil {
+		slog.Error("Failed to register response counter", "error", err)
+	}
+
+	if err := r.registry.Register(r.blockedUpstream); err != nil {
+		slog.Error("Failed to register blocked upstream counter", "error", err)
+	}
+
+	// Prometheus-supplied general process metrics
+	if err := r.registry.Register(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{})); err != nil {
+		slog.Error("Failed to register process collector", "error", err)
+	}
+
+	if err := r.registry.Register(collectors.NewGoCollector()); err != nil {
+		slog.Error("Failed to register go collector", "error", err)
 	}
 }

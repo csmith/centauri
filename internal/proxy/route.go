@@ -22,10 +22,6 @@ func (r *Route) Certificate() *tls.Certificate {
 	return r.certificate.Load()
 }
 
-func (r *Route) setCertificate(cert *tls.Certificate) {
-	r.certificate.Store(cert)
-}
-
 func (r *Route) CertificateNames() (string, []string) {
 	if len(r.Subject) > 0 {
 		return r.Subject[0], r.Subject[1:]
@@ -42,6 +38,10 @@ func (r *Route) ErrorMappingForStatus(status int) *ErrorMapping {
 		}
 	}
 	return nil
+}
+
+func (r *Route) setCertificate(cert *tls.Certificate) {
+	r.certificate.Store(cert)
 }
 
 // Upstream represents a configured upstream server for a route.

@@ -65,16 +65,6 @@ func (s *Details) IsFor(subject string, altNames []string) bool {
 	return slices.Equal(altNames1, altNames2)
 }
 
-// keyPair returns this certificate's public and private key and OCSP staple as a tls.Certificate.
-func (s *Details) keyPair() (*tls.Certificate, error) {
-	cert, err := tls.X509KeyPair([]byte(s.Certificate), []byte(s.PrivateKey))
-	if err != nil {
-		return nil, err
-	}
-	cert.OCSPStaple = s.OcspResponse
-	return &cert, nil
-}
-
 // RequiresStaple indicates whether this certificate has the `must-staple` extension enabled.
 func (s *Details) RequiresStaple() bool {
 	if s.requiresStaple != nil {
@@ -95,4 +85,14 @@ func (s *Details) RequiresStaple() bool {
 	}
 	s.requiresStaple = &res
 	return res
+}
+
+// keyPair returns this certificate's public and private key and OCSP staple as a tls.Certificate.
+func (s *Details) keyPair() (*tls.Certificate, error) {
+	cert, err := tls.X509KeyPair([]byte(s.Certificate), []byte(s.PrivateKey))
+	if err != nil {
+		return nil, err
+	}
+	cert.OCSPStaple = s.OcspResponse
+	return &cert, nil
 }

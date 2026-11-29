@@ -75,6 +75,20 @@ func (t *tailscaleFrontend) Serve(ctx *Context) error {
 	return nil
 }
 
+func (t *tailscaleFrontend) Stop(ctx context.Context) {
+	if t.plainServer != nil {
+		t.plainServer.Stop(ctx)
+	}
+	if t.tlsServer != nil {
+		t.tlsServer.Stop(ctx)
+	}
+	_ = t.tailscale.Close()
+}
+
+func (t *tailscaleFrontend) UsesCertificates() bool {
+	return t.options.Mode == "https"
+}
+
 func (t *tailscaleFrontend) startHttpServer(ctx *Context, handler http.Handler) error {
 	listener, err := t.tailscale.Listen("tcp", ":80")
 	if err != nil {
@@ -95,20 +109,6 @@ func (t *tailscaleFrontend) startHttpsServer(ctx *Context) error {
 	t.tlsServer = NewServer(ctx.createProxy(), ctx.ErrChan, ctx.IdleTimeout)
 	go t.tlsServer.Start(tls.NewListener(tlsListener, ctx.createTLSConfig()))
 	return nil
-}
-
-func (t *tailscaleFrontend) Stop(ctx context.Context) {
-	if t.plainServer != nil {
-		t.plainServer.Stop(ctx)
-	}
-	if t.tlsServer != nil {
-		t.tlsServer.Stop(ctx)
-	}
-	_ = t.tailscale.Close()
-}
-
-func (t *tailscaleFrontend) UsesCertificates() bool {
-	return t.options.Mode == "https"
 }
 
 type tailscaleHeaderDecorator struct {

@@ -30,30 +30,6 @@ func NewStore(path string) (*JsonStore, error) {
 	return j, nil
 }
 
-// load attempts to load the current store from disk. If the file is not found, no error is returned.
-func (j *JsonStore) load() error {
-	b, err := os.ReadFile(j.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-
-	return json.Unmarshal(b, &j.certificates)
-}
-
-// save serialises the current store to disk.
-func (j *JsonStore) save() error {
-	j.pruneCertificates()
-
-	b, err := json.Marshal(j.certificates)
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(j.path, b, 0600)
-}
-
 // GetCertificate returns a previously stored certificate for the given provider, subject and alt names, or `nil` if
 // none exists. It never returns an error.
 //
@@ -92,6 +68,40 @@ func (j *JsonStore) UnlockCertificate(subjectName string, altNames []string) {
 	j.lockFor(subjectName, altNames).Unlock()
 }
 
+// SaveCertificate adds the given certificate to the store. Any previously saved certificate for the same provider,
+// subject and alt names will be removed. The store will be saved to disk after the certificate is added.
+//
+// Callers should acquire a lock on the certificate by calling LockCertificate before saving it.
+func (j *JsonStore) SaveCertificate(certificate *Details) error {
+	j.removeCertificate(certificate.Provider, certificate.Subject, certificate.AltNames)
+	j.certificates = append(j.certificates, certificate)
+	return j.save()
+}
+
+// load attempts to load the current store from disk. If the file is not found, no error is returned.
+func (j *JsonStore) load() error {
+	b, err := os.ReadFile(j.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+
+	return json.Unmarshal(b, &j.certificates)
+}
+
+// save serialises the current store to disk.
+func (j *JsonStore) save() error {
+	j.pruneCertificates()
+
+	b, err := json.Marshal(j.certificates)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(j.path, b, 0600)
+}
+
 // lockFor provides the mutex to use for locking access to the given certificate.
 func (j *JsonStore) lockFor(subjectName string, altNames []string) *sync.Mutex {
 	key := strings.Join(append([]string{subjectName}, altNames...), ";")
@@ -125,14 +135,4 @@ func (j *JsonStore) pruneCertificates() {
 		}
 	}
 	j.certificates = savedCerts
-}
-
-// SaveCertificate adds the given certificate to the store. Any previously saved certificate for the same provider,
-// subject and alt names will be removed. The store will be saved to disk after the certificate is added.
-//
-// Callers should acquire a lock on the certificate by calling LockCertificate before saving it.
-func (j *JsonStore) SaveCertificate(certificate *Details) error {
-	j.removeCertificate(certificate.Provider, certificate.Subject, certificate.AltNames)
-	j.certificates = append(j.certificates, certificate)
-	return j.save()
 }
