@@ -82,7 +82,9 @@ func Test_Recorder_DoesNotTrackBadGatewayWhenClientCancelled(t *testing.T) {
 
 func Test_Recorder_TracksResponses(t *testing.T) {
 	rec := NewRecorder()
-	track := rec.TrackResponse(func(response *http.Response) error { return nil })
+	track := rec.TrackResponse( //nolint:bodyclose // test responses have no body
+		func(*http.Response) error { return nil },
+	)
 
 	_ = track(&http.Response{Request: routedRequest(t, exampleRoute), StatusCode: http.StatusOK})
 	_ = track(&http.Response{Request: routedRequest(t, exampleRoute), StatusCode: http.StatusOK})
@@ -111,7 +113,7 @@ func Test_Recorder_IgnoresForwardedHostWhenLabellingResponses(t *testing.T) {
 
 	request := routedRequest(t, exampleRoute, other)
 	request.Header.Set("X-Forwarded-Host", "other.example.com")
-	_ = rec.TrackResponse(func(response *http.Response) error { return nil })(
+	_ = rec.TrackResponse(func(*http.Response) error { return nil })( //nolint:bodyclose // test responses have no body
 		&http.Response{Request: request, StatusCode: http.StatusOK},
 	)
 
@@ -131,7 +133,7 @@ func Test_Recorder_DoesNotTrackResponsesWithoutDecision(t *testing.T) {
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/", nil)
 	request.Header.Set("X-Forwarded-Host", "example.com")
-	_ = rec.TrackResponse(func(response *http.Response) error { return nil })(
+	_ = rec.TrackResponse(func(*http.Response) error { return nil })( //nolint:bodyclose // test responses have no body
 		&http.Response{Request: request, StatusCode: http.StatusOK},
 	)
 

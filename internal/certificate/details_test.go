@@ -1,99 +1,65 @@
 package certificate
 
 import (
+	_ "embed"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 )
 
+// expiryTests are shared by the tests of methods that check whether a time is far enough in the future.
+var expiryTests = []struct {
+	name   string
+	expiry time.Time
+	period time.Duration
+	want   bool
+}{
+	{
+		"Valid for long period",
+		time.Now().Add(time.Hour * 24 * 365 * 10),
+		time.Hour,
+		true,
+	},
+	{
+		"Valid for short period",
+		time.Now().Add(time.Hour + time.Minute),
+		time.Hour,
+		true,
+	},
+	{
+		"Expired in the past",
+		time.Now().Add(-time.Hour),
+		time.Hour,
+		false,
+	},
+	{
+		"Expires in the period",
+		time.Now().Add(time.Minute * 30),
+		time.Hour,
+		false,
+	},
+	{
+		"Zero value time",
+		time.Time{},
+		time.Hour,
+		false,
+	},
+}
+
 func Test_Details_ValidFor(t *testing.T) {
-	tests := []struct {
-		name     string
-		notAfter time.Time
-		period   time.Duration
-		want     bool
-	}{
-		{
-			"Valid for long period",
-			time.Now().Add(time.Hour * 24 * 365 * 10),
-			time.Hour,
-			true,
-		},
-		{
-			"Valid for short period",
-			time.Now().Add(time.Hour + time.Minute),
-			time.Hour,
-			true,
-		},
-		{
-			"Expired in the past",
-			time.Now().Add(-time.Hour),
-			time.Hour,
-			false,
-		},
-		{
-			"Expires in the period",
-			time.Now().Add(time.Minute * 30),
-			time.Hour,
-			false,
-		},
-		{
-			"Zero value time",
-			time.Time{},
-			time.Hour,
-			false,
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range expiryTests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &Details{NotAfter: tt.notAfter}
+			s := &Details{NotAfter: tt.expiry}
 			assert.Equal(t, tt.want, s.ValidFor(tt.period))
 		})
 	}
 }
 
 func Test_Details_HasStapleFor(t *testing.T) {
-	tests := []struct {
-		name       string
-		nextUpdate time.Time
-		period     time.Duration
-		want       bool
-	}{
-		{
-			"Valid for long period",
-			time.Now().Add(time.Hour * 24 * 365 * 10),
-			time.Hour,
-			true,
-		},
-		{
-			"Valid for short period",
-			time.Now().Add(time.Hour + time.Minute),
-			time.Hour,
-			true,
-		},
-		{
-			"Expired in the past",
-			time.Now().Add(-time.Hour),
-			time.Hour,
-			false,
-		},
-		{
-			"Expires in the period",
-			time.Now().Add(time.Minute * 30),
-			time.Hour,
-			false,
-		},
-		{
-			"Zero value time",
-			time.Time{},
-			time.Hour,
-			false,
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range expiryTests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &Details{NextOcspUpdate: tt.nextUpdate}
+			s := &Details{NextOcspUpdate: tt.expiry}
 			assert.Equal(t, tt.want, s.HasStapleFor(tt.period))
 		})
 	}
@@ -324,8 +290,10 @@ func Test_Details_ShouldRenew(t *testing.T) {
 	}
 }
 
+//go:embed testdata/must-staple.pem
+var mustStapleCertPem string
+
 func Test_Details_RequiresStaple(t *testing.T) {
-	cert := "-----BEGIN CERTIFICATE-----\nMIIDuDCCAz6gAwIBAgISA/GVWdX7eXUNyfsx+/kGdawlMAoGCCqGSM49BAMDMDIx\nCzAJBgNVBAYTAlVTMRYwFAYDVQQKEw1MZXQncyBFbmNyeXB0MQswCQYDVQQDEwJF\nNjAeFw0yNDEyMzEyMDExNTJaFw0yNTAzMzEyMDExNTFaMB4xHDAaBgNVBAMTE2Nv\nbnRhY3QuY2hhbWV0aC5jb20wdjAQBgcqhkjOPQIBBgUrgQQAIgNiAARascUGB0xf\n2aJMvSxpDw1afgymvDaByYAgHwC+m1rYmUoEFihqbKed7SvsKMjFT9F/1DQtNe3G\nbiijNtgC7vVrUfA7zajrSUnMo5Rh1v8YHhzV7NdIpszF19WRBHx3YNqjggIpMIIC\nJTAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMC\nMAwGA1UdEwEB/wQCMAAwHQYDVR0OBBYEFFOC1EYV0Tb205nNhVotz+BnWnkPMB8G\nA1UdIwQYMBaAFJMnRpgDqVFojpjWxEJI2yO/WJTSMFUGCCsGAQUFBwEBBEkwRzAh\nBggrBgEFBQcwAYYVaHR0cDovL2U2Lm8ubGVuY3Iub3JnMCIGCCsGAQUFBzAChhZo\ndHRwOi8vZTYuaS5sZW5jci5vcmcvMB4GA1UdEQQXMBWCE2NvbnRhY3QuY2hhbWV0\naC5jb20wEwYDVR0gBAwwCjAIBgZngQwBAgEwggEFBgorBgEEAdZ5AgQCBIH2BIHz\nAPEAdgCi4wrkRe+9rZt+OO1HZ3dT14JbhJTXK14bLMS5UKRH5wAAAZQeji85AAAE\nAwBHMEUCIQCtpt1X49qC3Sr/hXLMW9OROwBzw5SbHCmWdNnkZa6s3AIgDbIZkxDd\nyaoQZk0aPI/oTNuNY9fMZzcswPw/Cx5S+scAdwDM+w9qhXEJZf6Vm1PO6bJ8IumF\nXA2XjbapflTA/kwNsAAAAZQeji9HAAAEAwBIMEYCIQDrSdM1yABkxJr+b87FQL7N\nTXJIuUmKl0mhWf4iUFUcKQIhAOkcRKmLta6goBR/eNm1xbDmwcldIAtY/UBckMwK\n4J6dMBEGCCsGAQUFBwEYBAUwAwIBBTAKBggqhkjOPQQDAwNoADBlAjEA1Dxzma2E\n8IpQUVT8X42xmcas9WISwLlO7DxN45QNbANnMMXK+/4dKi7cwQY5bX9jAjAhfvjk\nPe1I7vYVaRVBvI0STQ24CMfT8LPd7YJuHVrX2eVWZciUircG0Sg151aKB2g=\n-----END CERTIFICATE-----"
-	details := Details{Certificate: cert}
+	details := Details{Certificate: mustStapleCertPem}
 	assert.True(t, details.RequiresStaple())
 }

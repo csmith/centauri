@@ -288,7 +288,21 @@ func createFrontend(name string) (frontend.Frontend, error) {
 	}
 }
 
-func createConfigSource(name string) (config.Source, error) {
+// routeSource provides routes to the proxy manager from some origin, and may keep them updated over time.
+type routeSource interface {
+	// Start begins providing routes, invoking updateRoutes whenever a new set of routes becomes available.
+	// Errors that occur after starting are reported on errChan. Start returns an error if the source
+	// cannot be started at all.
+	Start(ctx context.Context, updateRoutes config.RouteUpdater, errChan chan<- error) error
+	// Stop shuts the source down.
+	Stop(ctx context.Context)
+	// Reload requests an immediate refresh of the routes, if the source supports it.
+	Reload()
+	// Validate checks that the source is correctly configured, without starting it.
+	Validate() error
+}
+
+func createConfigSource(name string) (routeSource, error) {
 	switch strings.ToLower(name) {
 	case "file":
 		return config.NewFileSource(*configPath), nil

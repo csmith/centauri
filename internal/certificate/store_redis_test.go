@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestRedisStore(t *testing.T, keyPrefix string) *RedisStore {
+func newTestRedisStore(t *testing.T) *RedisStore {
 	t.Helper()
 
 	server := miniredis.RunT(t)
-	store, err := NewRedisStore(redis.NewClient(&redis.Options{Addr: server.Addr()}), keyPrefix)
+	store, err := NewRedisStore(redis.NewClient(&redis.Options{Addr: server.Addr()}), "test")
 	require.NoError(t, err, "store should connect")
 
 	return store
@@ -67,7 +67,7 @@ func Test_RedisStore_LoadSaveGet(t *testing.T) {
 }
 
 func Test_RedisStore_saveCertificate_prunesExpiredCerts(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	certs := []*Details{
 		{
@@ -106,7 +106,7 @@ func Test_RedisStore_saveCertificate_prunesExpiredCerts(t *testing.T) {
 }
 
 func Test_RedisStore_saveCertificate_removesDuplicates(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	certs := []*Details{
 		{
@@ -144,7 +144,7 @@ func Test_RedisStore_saveCertificate_removesDuplicates(t *testing.T) {
 }
 
 func Test_RedisStore_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	acmeCert := &Details{
 		Provider: "acme",
@@ -165,7 +165,7 @@ func Test_RedisStore_GetCertificate_returnsCertWithMatchingProvider(t *testing.T
 }
 
 func Test_RedisStore_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	legacyCert := &Details{
 		Provider: "",
@@ -180,7 +180,7 @@ func Test_RedisStore_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
 }
 
 func Test_RedisStore_GetCertificate_prefersExactProviderMatchOverLegacy(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	legacyCert := &Details{
 		Provider: "",
@@ -201,7 +201,7 @@ func Test_RedisStore_GetCertificate_prefersExactProviderMatchOverLegacy(t *testi
 }
 
 func Test_RedisStore_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	acmeCert := &Details{
 		Provider: "acme",
@@ -215,7 +215,7 @@ func Test_RedisStore_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T)
 }
 
 func Test_RedisStore_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	selfSignedCert := &Details{
 		Provider: "selfsigned",
@@ -259,7 +259,7 @@ func Test_RedisStore_storesAreIsolatedByKeyPrefix(t *testing.T) {
 }
 
 func Test_RedisStore_GetCertificate_skipsCorruptEntries(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	require.NoError(t, store.client.HSet(context.Background(), store.certificatesKey(), "corrupt", "not json").Err())
 
@@ -273,7 +273,7 @@ func Test_RedisStore_GetCertificate_skipsCorruptEntries(t *testing.T) {
 }
 
 func Test_RedisStore_pruneScript_onlyDeletesUnchangedEntries(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 	ctx := context.Background()
 
 	expired := `{"subject":"example.com","notAfter":"2000-01-01T00:00:00Z"}`
@@ -390,7 +390,7 @@ func Test_RedisStore_Lock_isExclusiveAcrossStores(t *testing.T) {
 }
 
 func Test_RedisStore_Lock_canBeReacquiredAfterUnlock(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	store.LockCertificate("example.com", nil)
 	store.UnlockCertificate("example.com", nil)
@@ -442,7 +442,7 @@ func Test_RedisStore_Lock_expiresIfHolderDies(t *testing.T) {
 }
 
 func Test_RedisStore_Lock_ignoresUnlockWhenNotHeld(t *testing.T) {
-	store := newTestRedisStore(t, "test")
+	store := newTestRedisStore(t)
 
 	store.UnlockCertificate("example.com", nil)
 

@@ -226,11 +226,19 @@ func sortedCopy(names []string) []string {
 
 // releaseLockScript releases the lock held by the given token, without affecting any lock acquired by someone else
 // in the meantime (e.g. if our lock expired).
-const releaseLockScript = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
+const releaseLockScript = `if redis.call("get", KEYS[1]) == ARGV[1] then
+	return redis.call("del", KEYS[1])
+else
+	return 0
+end`
 
 // extendLockScript extends the lock held by the given token, without affecting any lock acquired by someone else
 // in the meantime (e.g. if our lock expired).
-const extendLockScript = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end`
+const extendLockScript = `if redis.call("get", KEYS[1]) == ARGV[1] then
+	return redis.call("pexpire", KEYS[1], ARGV[2])
+else
+	return 0
+end`
 
 // pruneCertificatesScript deletes the given hash fields, but only if their values are unchanged since they were
 // read. This stops us pruning a certificate that another instance has renewed between our read and our delete.

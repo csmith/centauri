@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"slices"
 	"testing"
@@ -90,27 +91,14 @@ func (f *fakeSupplier) MinStapleValidity() time.Duration {
 	return time.Hour
 }
 
-const (
-	certPem = `-----BEGIN CERTIFICATE-----
-MIIBhTCCASugAwIBAgIQIRi6zePL6mKjOipn+dNuaTAKBggqhkjOPQQDAjASMRAw
-DgYDVQQKEwdBY21lIENvMB4XDTE3MTAyMDE5NDMwNloXDTE4MTAyMDE5NDMwNlow
-EjEQMA4GA1UEChMHQWNtZSBDbzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABD0d
-7VNhbWvZLWPuj/RtHFjvtJBEwOkhbN/BnnE8rnZR8+sbwnc/KhCk3FhnpHZnQz7B
-5aETbbIgmuvewdjvSBSjYzBhMA4GA1UdDwEB/wQEAwICpDATBgNVHSUEDDAKBggr
-BgEFBQcDATAPBgNVHRMBAf8EBTADAQH/MCkGA1UdEQQiMCCCDmxvY2FsaG9zdDo1
-NDUzgg4xMjcuMC4wLjE6NTQ1MzAKBggqhkjOPQQDAgNIADBFAiEA2zpJEPQyz6/l
-Wf86aX6PepsntZv2GYlA5UpabfT2EZICICpJ5h/iI+i341gBmLiAFQOyTDT+/wQc
-6MF9+Yw1Yy0t
------END CERTIFICATE-----
-`
-	keyPem = `-----BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgithJI1AVoDYfB/V2
-5FLEq0thfkIHTh9J5Dq0XVpj8+6hRANCAAQ9He1TYW1r2S1j7o/0bRxY77SQRMDp
-IWzfwZ5xPK52UfPrG8J3PyoQpNxYZ6R2Z0M+weWhE22yIJrr3sHY70gU
------END PRIVATE KEY-----
-`
-	ocspResponse = "Yay it worked. This is not really OCSP."
+var (
+	//go:embed testdata/cert.pem
+	certPem string
+	//go:embed testdata/key.pem
+	keyPem string
 )
+
+const ocspResponse = "Yay it worked. This is not really OCSP."
 
 var (
 	tr = true
@@ -556,70 +544,47 @@ func Test_Manager_GetCertificate_holdsLockWhenSaving(t *testing.T) {
 	assert.True(t, store.lockedOnSave)
 }
 
-func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenValid(t *testing.T) {
-	cert := &Details{
-		NotAfter:       time.Now().Add(time.Hour * 36),
-		NextOcspUpdate: time.Now().Add(time.Hour * 2),
-		Certificate:    certPem,
-		PrivateKey:     keyPem,
-		OcspResponse:   []byte(ocspResponse),
-		requiresStaple: &tr,
+func Test_Manager_GetExistingCertificate_retrievesFromStore(t *testing.T) {
+	tests := []struct {
+		name           string
+		notAfter       time.Time
+		nextOcspUpdate time.Time
+	}{
+		{"valid", time.Now().Add(time.Hour * 36), time.Now().Add(time.Hour * 2)},
+		{"expiring soon", time.Now().Add(time.Hour * 12), time.Now().Add(time.Hour * 2)},
+		{"needs staple soon", time.Now().Add(time.Hour * 36), time.Now().Add(time.Minute * 30)},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cert := &Details{
+				NotAfter:       tt.notAfter,
+				NextOcspUpdate: tt.nextOcspUpdate,
+				Certificate:    certPem,
+				PrivateKey:     keyPem,
+				OcspResponse:   []byte(ocspResponse),
+				requiresStaple: &tr,
+			}
 
-	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
+			manager := NewManager(
+				&fakeStore{certificate: cert},
+				map[string]Supplier{
+					"test": &fakeSupplier{},
+				},
+				[]string{"test"},
+				true,
+			)
 
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
-	require.NoError(t, err)
-	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
-	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
-	assert.Equal(t, cert.OcspResponse, c.OCSPStaple)
-}
-
-func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenExpiringSoon(t *testing.T) {
-	cert := &Details{
-		NotAfter:       time.Now().Add(time.Hour * 12),
-		NextOcspUpdate: time.Now().Add(time.Hour * 2),
-		Certificate:    certPem,
-		PrivateKey:     keyPem,
-		OcspResponse:   []byte(ocspResponse),
-		requiresStaple: &tr,
+			c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
+			require.NoError(t, err)
+			assert.Equal(
+				t,
+				cert.Certificate,
+				string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))),
+			)
+			assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
+			assert.Equal(t, cert.OcspResponse, c.OCSPStaple)
+		})
 	}
-
-	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
-
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
-	require.NoError(t, err)
-	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
-	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
-	assert.Equal(t, cert.OcspResponse, c.OCSPStaple)
-}
-
-func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenNeedsStapleSoon(t *testing.T) {
-	cert := &Details{
-		NotAfter:       time.Now().Add(time.Hour * 36),
-		NextOcspUpdate: time.Now().Add(time.Minute * 30),
-		Certificate:    certPem,
-		PrivateKey:     keyPem,
-		OcspResponse:   []byte(ocspResponse),
-		requiresStaple: &tr,
-	}
-
-	store := &fakeStore{certificate: cert}
-	supplier := &fakeSupplier{}
-
-	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
-
-	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
-	require.NoError(t, err)
-	assert.Equal(t, cert.Certificate, string(certcrypto.PEMEncode(certcrypto.DERCertificateBytes(c.Certificate[0]))))
-	assert.Equal(t, cert.PrivateKey, string(certcrypto.PEMEncode(c.PrivateKey)))
-	assert.Equal(t, cert.OcspResponse, c.OCSPStaple)
 }
 
 func Test_Manager_GetExistingCertificate_returnsNilWhenExpired(t *testing.T) {

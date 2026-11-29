@@ -61,14 +61,14 @@ func Test_acmeUser_load_errorsIfKeyCantBeParsed(t *testing.T) {
 func Test_acmeUser_load_restoresSavedKey(t *testing.T) {
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	encoded := certcrypto.PEMEncode(privateKey)
-	marshalled, _ := json.Marshal(string(encoded))
+	marshalled, err := json.Marshal(string(encoded))
+	require.NoError(t, err)
 
 	path := filepath.Join(t.TempDir(), "user.json")
 	_ = os.WriteFile(path, []byte(`{"key": `+string(marshalled)+`}`), 0600)
 
 	user := &acmeUser{}
-	err := user.load(path)
-	require.NoError(t, err)
+	require.NoError(t, user.load(path))
 
 	assert.Equal(t, privateKey, user.key)
 }

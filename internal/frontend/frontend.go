@@ -48,7 +48,7 @@ func (fc *Context) createProxy() http.Handler {
 		fc.Manager,
 		&httputil.ReverseProxy{
 			Rewrite:        fc.Rewriter.RewriteRequest,
-			ModifyResponse: fc.Recorder.TrackResponse(fc.Rewriter.RewriteResponse),
+			ModifyResponse: fc.Recorder.TrackResponse(fc.Rewriter.RewriteResponse), //nolint:bodyclose // ReverseProxy closes it
 			ErrorHandler:   fc.Recorder.TrackBadGateway(fc.Rewriter.RewriteError(handleError)),
 			BufferPool:     newBufferPool(),
 			Transport:      fc.Rewriter.Transport(),

@@ -433,7 +433,9 @@ func Test_Server_servesRequestsAndStopsGracefully(t *testing.T) {
 	require.NoError(t, err)
 	go server.Start(listener)
 
-	response, err := http.Get("http://" + listener.Addr().String())
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+listener.Addr().String(), nil)
+	require.NoError(t, err)
+	response, err := http.DefaultClient.Do(request)
 	require.NoError(t, err)
 	defer response.Body.Close()
 	assert.Equal(t, http.StatusOK, response.StatusCode)
