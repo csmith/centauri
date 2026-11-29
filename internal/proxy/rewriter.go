@@ -93,10 +93,8 @@ func (r *Rewriter) RewriteRequest(p *httputil.ProxyRequest) {
 	p.Out.URL.Host = decision.Upstream().Host
 }
 
-// RewriteResponse modifies the given response according to the request's route.
-// It satisfies the signature of the ModifyResponse field of httputil.ReverseProxy.
-// If the response has an error status code that the route maps to an error upstream, the
-// response is replaced with one fetched from that upstream.
+// RewriteResponse is a httputil.ReverseProxy ModifyResponse hook that applies the request's route,
+// replacing error responses with pages from the route's error upstreams.
 func (r *Rewriter) RewriteResponse(response *http.Response) error {
 	if response.StatusCode >= 400 {
 		r.replaceWithUpstreamErrorPage(response)

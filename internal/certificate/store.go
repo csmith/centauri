@@ -68,10 +68,8 @@ func (j *JsonStore) UnlockCertificate(subjectName string, altNames []string) {
 	j.lockFor(subjectName, altNames).Unlock()
 }
 
-// SaveCertificate adds the given certificate to the store. Any previously saved certificate for the same provider,
-// subject and alt names will be removed. The store will be saved to disk after the certificate is added.
-//
-// Callers should acquire a lock on the certificate by calling LockCertificate before saving it.
+// SaveCertificate saves the certificate to disk, replacing any with the same provider and names.
+// Callers should hold the certificate's lock from LockCertificate.
 func (j *JsonStore) SaveCertificate(certificate *Details) error {
 	j.removeCertificate(certificate.Provider, certificate.Subject, certificate.AltNames)
 	j.certificates = append(j.certificates, certificate)

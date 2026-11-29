@@ -133,9 +133,8 @@ const badGatewayError = `<!doctype html>
 </body>
 </html>`
 
-// handleError serves the default response for the reverse proxy not being able to get a usable
-// response from an upstream. It is used when no error upstream is configured for the route (or
-// it could not be contacted); see proxy.RewriteError for the full error handling flow.
+// handleError serves the default response when the reverse proxy can't get a usable response
+// from an upstream, and no error upstream serves one instead.
 func handleError(writer http.ResponseWriter, request *http.Request, err error) {
 	writer.WriteHeader(http.StatusBadGateway)
 	_, _ = writer.Write([]byte(badGatewayError))

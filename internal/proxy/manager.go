@@ -40,9 +40,8 @@ type Manager struct {
 	retryDelay  time.Duration
 }
 
-// NewManager creates a new route provider. Routes should be set using the SetRoutes method after creation.
-// If the provider is nil, then the manager will not obtain certificates and CertificateForClient will always return
-// an error.
+// NewManager creates a manager with no routes; set them with SetRoutes. With a nil provider, the
+// manager obtains no certificates and CertificateForClient always returns an error.
 func NewManager(provider CertificateProvider) *Manager {
 	return &Manager{
 		provider: provider,

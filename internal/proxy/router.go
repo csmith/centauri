@@ -19,10 +19,8 @@ type Router struct {
 	unrouted http.Handler
 }
 
-// NewRouter creates a new Router which will make decisions using the given manager. Requests
-// that should be proxied are passed to the `next` handler, requests that don't match a usable
-// route are passed to the `unrouted` handler, and requests for a secondary domain of a route
-// with RedirectToPrimary set are redirected.
+// NewRouter creates a Router that passes requests for the manager's routes to next and the rest to
+// unrouted, redirecting secondary domains of RedirectToPrimary routes.
 func NewRouter(manager *Manager, next http.Handler, unrouted http.Handler) *Router {
 	return &Router{
 		manager:  manager,

@@ -137,9 +137,8 @@ func (r *RedisStore) SaveCertificate(certificate *Details) error {
 	return err
 }
 
-// LockCertificate acquires a lock over the writing of the given certificate. The lock is distributed: other Centauri
-// instances using the same Redis server will block until it is released. All calls to LockCertificate should be
-// followed by calls to UnlockCertificate.
+// LockCertificate acquires a lock over writing the certificate, shared with all instances using the
+// same Redis server. Release it with UnlockCertificate.
 func (r *RedisStore) LockCertificate(subjectName string, altNames []string) {
 	r.lockFor(subjectName, altNames).Lock()
 }
