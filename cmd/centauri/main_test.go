@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -33,27 +34,27 @@ import (
 )
 
 func Test_Run_ErrorsIfFrontendUndefined(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "FRONTEND", "not-good")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"FRONTEND": "not-good"})
 
 	assert.ErrorContains(t, err, "unknown frontend: not-good")
 }
 
 func Test_Run_ErrorsIfConfigSourceUndefined(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "CONFIG_SOURCE", "invalid")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"CONFIG_SOURCE": "invalid"})
 
 	require.ErrorContains(t, err, "invalid config source specified")
 	assert.ErrorContains(t, err, "unknown config source: invalid")
 }
 
 func Test_Run_ErrorsIfCertificateStoreTypeUndefined(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "CERTIFICATE_STORE_TYPE", "invalid")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"CERTIFICATE_STORE_TYPE": "invalid"})
 
 	require.ErrorContains(t, err, "error creating certificate providers")
 	assert.ErrorContains(t, err, "unknown certificate store: invalid")
 }
 
 func Test_Run_ErrorsIfNetworkConfigSourceWithoutAddress(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "CONFIG_SOURCE", "network")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"CONFIG_SOURCE": "network"})
 
 	require.ErrorContains(t, err, "failed to start config source")
 	assert.ErrorContains(t, err, "address must be specified")
@@ -86,15 +87,11 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 		<-configUpdateChan
 	}()
 
-	c := startCentauri(
-		t,
-		"CONFIG_SOURCE",
-		"network",
-		"CONFIG_NETWORK_ADDRESS",
-		configListener.Addr().String(),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG_SOURCE":          "network",
+		"CONFIG_NETWORK_ADDRESS": configListener.Addr().String(),
+		"PROVIDER":               "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -125,13 +122,13 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 }
 
 func Test_Run_ErrorsIfConfigNotFound(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "CONFIG", "/does/not/exist")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"CONFIG": "/does/not/exist"})
 
 	assert.ErrorContains(t, err, "failed to open config file")
 }
 
 func Test_Run_ErrorsIfConfigCantBeParsed(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "CONFIG", testdata.Path("badly-formatted.conf"))
+	err := runTest(make(chan os.Signal, 1), map[string]string{"CONFIG": testdata.Path("badly-formatted.conf")})
 
 	assert.ErrorContains(t, err, "failed to parse config file")
 }
@@ -139,7 +136,10 @@ func Test_Run_ErrorsIfConfigCantBeParsed(t *testing.T) {
 func Test_Run_ProxiesToUpstream(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -155,7 +155,10 @@ func Test_Run_ProxiesToUpstream(t *testing.T) {
 func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -173,15 +176,11 @@ func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
 func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"selfsigned",
-		"TRUSTED_DOWNSTREAMS",
-		"127.0.0.0/8",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":            "selfsigned",
+		"TRUSTED_DOWNSTREAMS": "127.0.0.0/8",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -210,15 +209,11 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"selfsigned",
-		"TRUSTED_DOWNSTREAMS",
-		"192.168.1.0/24",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":              writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":            "selfsigned",
+		"TRUSTED_DOWNSTREAMS": "192.168.1.0/24",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -248,7 +243,10 @@ func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T
 func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -290,7 +288,10 @@ func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 }
 
 func Test_Run_SendsErrorToClientIfUpstreamUnreachable(t *testing.T) {
-	c := startCentauri(t, "CONFIG", testdata.Path("simple-proxy-bad-port.conf"), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   testdata.Path("simple-proxy-bad-port.conf"),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -317,7 +318,10 @@ func Test_Run_ReturnsBadGatewayForUnknownHosts(t *testing.T) {
 		),
 	)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "subject.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "subject.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -346,13 +350,10 @@ func Test_Run_OnError_ServesErrorPageFromUpstream(t *testing.T) {
 	// should cause the response to be served from the error upstream instead of the default page.
 	errorUpstream := startStaticServer(t)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -372,13 +373,10 @@ func Test_Run_OnError_DoesNotPassClientForwardedHeadersForRejectedUpgrade(t *tes
 	// own request to the error handler. The error upstream must still only see Centauri's headers.
 	errorUpstream := startStaticServer(t)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -422,13 +420,10 @@ func Test_Run_OnError_FollowsRedirectFromErrorUpstream(t *testing.T) {
 		http.Redirect(w, r, "/final", http.StatusFound)
 	}))
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -458,10 +453,8 @@ func Test_Run_OnError_DoesNotFollowRedirectToUnconfiguredHost(t *testing.T) {
 		),
 	)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(
+	c := startCentauri(t, map[string]string{
+		"CONFIG": writeConfig(
 			t,
 			"on-error.conf",
 			"ERROR_UPSTREAM",
@@ -474,9 +467,8 @@ func Test_Run_OnError_DoesNotFollowRedirectToUnconfiguredHost(t *testing.T) {
 				),
 			),
 		),
-		"PROVIDER",
-		"selfsigned",
-	)
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -498,13 +490,10 @@ func Test_Run_OnError_PassesHeadersFromErrorUpstream(t *testing.T) {
 		w.Write([]byte(`{"error":"bad gateway"}`))
 	}))
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "on-error.conf", "ERROR_UPSTREAM", errorUpstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -527,7 +516,7 @@ func Test_Run_ReloadsConfigOnHUP(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(configPath, b, os.FileMode(0600)))
 
-	c := startCentauri(t, "CONFIG", configPath, "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{"CONFIG": configPath, "PROVIDER": "selfsigned"})
 
 	time.Sleep(2 * time.Second)
 
@@ -568,31 +557,19 @@ func Test_Run_ObtainsCertificatesUsingAcme(t *testing.T) {
 	os.Remove(certsJson.Name())
 	defer os.Remove(certsJson.Name())
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"lego",
-		"DNS_PROVIDER",
-		"exec",
-		"EXEC_PATH",
-		testdata.Path("update.sh"),
-		"ACME_EMAIL",
-		"test@example.com",
-		"ACME_DIRECTORY",
-		p.directory,
-		"CHALLTESTSRV_MANAGEMENT_ADDRESS",
-		p.challengeManagementAddress,
-		"ACME_DISABLE_PROPAGATION_CHECK",
-		"true",
-		"USER_DATA",
-		userPem.Name(),
-		"CERTIFICATE_STORE",
-		certsJson.Name(),
-		"LEGO_CA_CERTIFICATES",
-		testdata.Path("pebble.minica.pem"),
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":                          writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":                        "lego",
+		"DNS_PROVIDER":                    "exec",
+		"EXEC_PATH":                       testdata.Path("update.sh"),
+		"ACME_EMAIL":                      "test@example.com",
+		"ACME_DIRECTORY":                  p.directory,
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS": p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK":  "true",
+		"USER_DATA":                       userPem.Name(),
+		"CERTIFICATE_STORE":               certsJson.Name(),
+		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
+	})
 
 	start := time.Now()
 	for time.Since(start) < time.Minute {
@@ -631,35 +608,21 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithExternalAccountBinding(t *testing.
 	os.Remove(certsJson.Name())
 	defer os.Remove(certsJson.Name())
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"lego",
-		"DNS_PROVIDER",
-		"exec",
-		"EXEC_PATH",
-		testdata.Path("update.sh"),
-		"ACME_EMAIL",
-		"test@example.com",
-		"ACME_DIRECTORY",
-		p.directory,
-		"CHALLTESTSRV_MANAGEMENT_ADDRESS",
-		p.challengeManagementAddress,
-		"ACME_DISABLE_PROPAGATION_CHECK",
-		"true",
-		"ACME_EXTERNAL_KID",
-		"kid-1",
-		"ACME_EXTERNAL_HMAC",
-		"w7rzMImDLQBdYxpKZLT9x9g2QU3_yrBH6ZxzzpZ4Jto",
-		"USER_DATA",
-		userPem.Name(),
-		"CERTIFICATE_STORE",
-		certsJson.Name(),
-		"LEGO_CA_CERTIFICATES",
-		testdata.Path("pebble.minica.pem"),
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":                          writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":                        "lego",
+		"DNS_PROVIDER":                    "exec",
+		"EXEC_PATH":                       testdata.Path("update.sh"),
+		"ACME_EMAIL":                      "test@example.com",
+		"ACME_DIRECTORY":                  p.directory,
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS": p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK":  "true",
+		"ACME_EXTERNAL_KID":               "kid-1",
+		"ACME_EXTERNAL_HMAC":              "w7rzMImDLQBdYxpKZLT9x9g2QU3_yrBH6ZxzzpZ4Jto",
+		"USER_DATA":                       userPem.Name(),
+		"CERTIFICATE_STORE":               certsJson.Name(),
+		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
+	})
 
 	start := time.Now()
 	for time.Since(start) < time.Minute {
@@ -726,31 +689,21 @@ func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing
 		),
 	)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"lego",
-		"DNS_PROVIDER",
-		"exec",
-		"EXEC_PATH",
-		testdata.Path("update.sh"),
-		"ACME_EMAIL",
-		"test@example.com",
-		"ACME_DIRECTORY",
-		directory.URL,
-		"CHALLTESTSRV_MANAGEMENT_ADDRESS",
-		p.challengeManagementAddress,
-		"ACME_DISABLE_PROPAGATION_CHECK",
-		"true",
-		"USER_DATA",
-		filepath.Join(t.TempDir(), "user.pem"),
-		"CERTIFICATE_STORE",
-		filepath.Join(t.TempDir(), "certs.json"),
-		"LEGO_CA_CERTIFICATES",
-		testdata.Path("pebble.minica.pem")+string(os.PathListSeparator)+directoryCa,
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":                          writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":                        "lego",
+		"DNS_PROVIDER":                    "exec",
+		"EXEC_PATH":                       testdata.Path("update.sh"),
+		"ACME_EMAIL":                      "test@example.com",
+		"ACME_DIRECTORY":                  directory.URL,
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS": p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK":  "true",
+		"USER_DATA":                       filepath.Join(t.TempDir(), "user.pem"),
+		"CERTIFICATE_STORE":               filepath.Join(t.TempDir(), "certs.json"),
+		"LEGO_CA_CERTIFICATES": testdata.Path("pebble.minica.pem") + string(
+			os.PathListSeparator,
+		) + directoryCa,
+	})
 
 	start := time.Now()
 	for time.Since(start) < time.Minute {
@@ -774,38 +727,34 @@ func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing
 }
 
 func Test_Run_ErrorsIfDnsProviderCannotBeCreated(t *testing.T) {
-	err := runTest(
-		make(chan os.Signal, 1),
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", "localhost:1"),
-		"DNS_PROVIDER",
-		"not-a-real-provider",
-		"CERTIFICATE_STORE",
-		filepath.Join(t.TempDir(), "certs.json"),
-	)
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"CONFIG":            writeConfig(t, "simple-proxy.conf", "UPSTREAM", "localhost:1"),
+		"DNS_PROVIDER":      "not-a-real-provider",
+		"CERTIFICATE_STORE": filepath.Join(t.TempDir(), "certs.json"),
+	})
 	assert.ErrorContains(t, err, "not-a-real-provider")
 }
 
 func Test_Run_ValidateFlag_ExitsSuccessfullyWithValidConfig(t *testing.T) {
-	err := runTest(
-		make(chan os.Signal, 1),
-		"VALIDATE",
-		"true",
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080"),
-	)
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"VALIDATE": "true",
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080"),
+	})
 
 	assert.NoError(t, err)
 }
 
 func Test_Run_ValidateFlag_ExitsWithErrorForMissingConfig(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "VALIDATE", "true", "CONFIG", "/does/not/exist.conf")
+	err := runTest(make(chan os.Signal, 1), map[string]string{"VALIDATE": "true", "CONFIG": "/does/not/exist.conf"})
 
 	assert.ErrorContains(t, err, "failed to open config file")
 }
 
 func Test_Run_ValidateFlag_ExitsWithErrorForInvalidConfig(t *testing.T) {
-	err := runTest(make(chan os.Signal, 1), "VALIDATE", "true", "CONFIG", testdata.Path("badly-formatted.conf"))
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"VALIDATE": "true",
+		"CONFIG":   testdata.Path("badly-formatted.conf"),
+	})
 
 	assert.ErrorContains(t, err, "failed to parse config file")
 }
@@ -816,7 +765,7 @@ func Test_Run_ValidateFlag_DoesNotStartServer(t *testing.T) {
 	configPath := writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080")
 
 	go func() {
-		err := runTest(signalChan, "VALIDATE", "true", "CONFIG", configPath, "FRONTEND", "tcp")
+		err := runTest(signalChan, map[string]string{"VALIDATE": "true", "CONFIG": configPath, "FRONTEND": "tcp"})
 
 		assert.NoError(t, err)
 		doneChan <- struct{}{}
@@ -830,13 +779,10 @@ func Test_Run_ValidateFlag_DoesNotStartServer(t *testing.T) {
 }
 
 func Test_Run_ValidateFlag_WorksWithDifferentConfigPaths(t *testing.T) {
-	err := runTest(
-		make(chan os.Signal, 1),
-		"VALIDATE",
-		"true",
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080"),
-	)
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"VALIDATE": "true",
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", "127.0.0.1:8080"),
+	})
 	require.NoError(t, err)
 
 	tempFile, err := os.CreateTemp(t.TempDir(), "centauri-validate-test-*.conf")
@@ -847,20 +793,17 @@ func Test_Run_ValidateFlag_WorksWithDifferentConfigPaths(t *testing.T) {
 	require.NoError(t, err)
 	tempFile.Close()
 
-	err = runTest(make(chan os.Signal, 1), "VALIDATE", "true", "CONFIG", tempFile.Name())
+	err = runTest(make(chan os.Signal, 1), map[string]string{"VALIDATE": "true", "CONFIG": tempFile.Name()})
 	assert.NoError(t, err)
 }
 
 func Test_Run_RedirectsToPrimaryDomain(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "domain-redirect.conf", "UPSTREAM", upstream),
-		"PROVIDER",
-		"selfsigned",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "domain-redirect.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -883,7 +826,10 @@ func Test_Run_RedirectsToPrimaryDomain(t *testing.T) {
 func Test_Run_UsesSubjectForCertificateNames(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "subject.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "subject.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -904,7 +850,10 @@ func Test_Run_UsesSubjectForCertificateNames(t *testing.T) {
 func Test_Run_RedirectsHttpToHttps(t *testing.T) {
 	upstream := startStaticServer(t)
 
-	c := startCentauri(t, "CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream), "PROVIDER", "selfsigned")
+	c := startCentauri(t, map[string]string{
+		"CONFIG":   writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER": "selfsigned",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -931,15 +880,11 @@ func Test_Run_RedirectsHttpToHttps(t *testing.T) {
 }
 
 func Test_Run_ClosesIdleConnections(t *testing.T) {
-	c := startCentauri(
-		t,
-		"CONFIG",
-		writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
-		"PROVIDER",
-		"selfsigned",
-		"IDLE_TIMEOUT",
-		"100ms",
-	)
+	c := startCentauri(t, map[string]string{
+		"CONFIG":       writeConfig(t, "simple-proxy.conf", "UPSTREAM", startStaticServer(t)),
+		"PROVIDER":     "selfsigned",
+		"IDLE_TIMEOUT": "100ms",
+	})
 
 	time.Sleep(2 * time.Second)
 
@@ -961,7 +906,7 @@ func Test_Run_ClosesIdleConnections(t *testing.T) {
 	assert.ErrorIs(t, err, io.EOF)
 }
 
-func runTest(signalChan <-chan os.Signal, cfg ...string) error {
+func runTest(signalChan <-chan os.Signal, cfg map[string]string) error {
 	flag.CommandLine.VisitAll(func(f *flag.Flag) {
 		if !strings.HasPrefix(f.Name, "test") {
 			if err := f.Value.Set(f.DefValue); err != nil {
@@ -972,11 +917,12 @@ func runTest(signalChan <-chan os.Signal, cfg ...string) error {
 
 	// Avoid the default ports, which may already be in use. Tests can override these.
 	ports := freePorts(2)
-	cfg = append([]string{"HTTP_PORT", strconv.Itoa(ports[0]), "HTTPS_PORT", strconv.Itoa(ports[1])}, cfg...)
+	env := map[string]string{"HTTP_PORT": strconv.Itoa(ports[0]), "HTTPS_PORT": strconv.Itoa(ports[1])}
+	maps.Copy(env, cfg)
 
-	for i := 0; i < len(cfg); i += 2 {
-		os.Setenv(cfg[i], cfg[i+1])
-		defer os.Unsetenv(cfg[i])
+	for key, value := range env {
+		os.Setenv(key, value)
+		defer os.Unsetenv(key)
 	}
 
 	return run([]string{}, signalChan)
@@ -992,7 +938,7 @@ type centauri struct {
 
 // startCentauri runs Centauri with the TCP frontend listening on free ports. It is stopped when the test
 // finishes, regardless of whether the test passed, so it never holds on to ports used by later tests.
-func startCentauri(t *testing.T, cfg ...string) *centauri {
+func startCentauri(t *testing.T, cfg map[string]string) *centauri {
 	ports := freePorts(2)
 	c := &centauri{
 		httpPort:  ports[0],
@@ -1001,9 +947,13 @@ func startCentauri(t *testing.T, cfg ...string) *centauri {
 		result:    make(chan error, 1),
 	}
 
-	cfg = append(cfg, "FRONTEND", "tcp", "HTTP_PORT", strconv.Itoa(c.httpPort), "HTTPS_PORT", strconv.Itoa(c.httpsPort))
+	env := map[string]string{}
+	maps.Copy(env, cfg)
+	env["FRONTEND"] = "tcp"
+	env["HTTP_PORT"] = strconv.Itoa(c.httpPort)
+	env["HTTPS_PORT"] = strconv.Itoa(c.httpsPort)
 	go func() {
-		c.result <- runTest(c.signals, cfg...)
+		c.result <- runTest(c.signals, env)
 	}()
 
 	t.Cleanup(func() { c.stop(t) })
