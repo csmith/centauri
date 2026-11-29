@@ -19,134 +19,135 @@ import (
 
 // Parse reads a configuration file from the given reader, and returns the routes that it contains.
 func Parse(reader io.Reader) (routes []*proxy.Route, fallback *proxy.Route, err error) {
-	var route *proxy.Route
-	var lineNumber, routeLine int
-
+	p := &parser{}
 	scanner := bufio.NewScanner(reader)
-	for scanner.Scan() {
-		lineNumber++
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := strings.TrimSpace(scanner.Text())
-		if strings.HasPrefix(line, "#") {
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		directive, args, _ := strings.Cut(line, " ")
-
-		var lineErr error
-		switch strings.ToLower(directive) {
-		case "route":
-			domains, err := parseRouteDomains(args)
-			if err != nil {
-				lineErr = err
-				break
-			}
-			if route != nil {
-				if len(route.Upstreams) == 0 {
-					return nil, nil, fmt.Errorf(
-						"line %d: no upstreams specified for route %s",
-						routeLine,
-						route.Domains,
-					)
-				}
-				routes = append(routes, route)
-			}
-			route = &proxy.Route{
-				Domains:   domains,
-				Upstreams: []proxy.Upstream{},
-			}
-			routeLine = lineNumber
-		case "upstream":
-			if route == nil {
-				lineErr = fmt.Errorf("upstream without route: %s", line)
-				break
-			}
-			host, err := parseUpstreamAddress(args)
-			if err != nil {
-				lineErr = err
-				break
-			}
-			route.Upstreams = append(route.Upstreams, proxy.Upstream{Host: host})
-		case "header":
-			if route == nil {
-				lineErr = fmt.Errorf("header without route: %s", line)
-				break
-			}
-			lineErr = parseHeader(args, route)
-		case "on_error":
-			if route == nil {
-				lineErr = fmt.Errorf("on_error without route: %s", line)
-				break
-			}
-			lineErr = parseOnError(args, route)
-		case "provider":
-			if route == nil {
-				lineErr = fmt.Errorf("provider without route: %s", line)
-				break
-			}
-			if route.Provider != "" {
-				lineErr = fmt.Errorf("route %s has multiple providers", route.Domains)
-				break
-			}
-			route.Provider = args
-		case "fallback":
-			if route == nil {
-				lineErr = fmt.Errorf("fallback without route: %s", line)
-				break
-			}
-			if fallback != nil {
-				lineErr = fmt.Errorf("multiple fallback routes specified: %s and %s", route.Domains, fallback.Domains)
-				break
-			}
-			fallback = route
-		case "redirect-to-primary":
-			if route == nil {
-				lineErr = fmt.Errorf("redirect-to-primary without route: %s", line)
-				break
-			}
-			if route.RedirectToPrimary {
-				lineErr = fmt.Errorf("multiple redirect-to-primary options specified in route %s", route.Domains)
-				break
-			}
-			if len(route.Domains) < 2 {
-				lineErr = fmt.Errorf(
-					"redirect-to-primary specified with only a single domain in route %s",
-					route.Domains,
-				)
-				break
-			}
-			route.RedirectToPrimary = true
-		case "subject":
-			if route == nil {
-				lineErr = fmt.Errorf("subject without route: %s", line)
-				break
-			}
-			if args == "" {
-				lineErr = fmt.Errorf("no domains specified for subject in route %s", route.Domains)
-				break
-			}
-			route.Subject = append(route.Subject, strings.Fields(args)...)
-		default:
-			if len(line) > 0 {
-				lineErr = fmt.Errorf("invalid line: %s", line)
-			}
-		}
-
-		if lineErr != nil {
-			return nil, nil, fmt.Errorf("line %d: %w", lineNumber, lineErr)
+		if err := p.parseLine(lineNumber, line); err != nil {
+			return nil, nil, err
 		}
 	}
 
-	if route != nil {
-		if len(route.Upstreams) == 0 {
-			return nil, nil, fmt.Errorf("line %d: no upstreams specified for route %s", routeLine, route.Domains)
-		}
-		routes = append(routes, route)
+	if err := p.finishRoute(); err != nil {
+		return nil, nil, err
 	}
 
 	if err := scanner.Err(); err != nil {
 		return nil, nil, err
 	}
 
-	return
+	return p.routes, p.fallback, nil
+}
+
+type parser struct {
+	routes    []*proxy.Route
+	fallback  *proxy.Route
+	route     *proxy.Route
+	routeLine int
+}
+
+var routeDirectives = map[string]func(p *parser, args string) error{
+	"upstream":            (*parser).parseUpstream,
+	"header":              func(p *parser, args string) error { return parseHeader(args, p.route) },
+	"on_error":            func(p *parser, args string) error { return parseOnError(args, p.route) },
+	"provider":            (*parser).parseProvider,
+	"fallback":            (*parser).parseFallback,
+	"redirect-to-primary": (*parser).parseRedirectToPrimary,
+	"subject":             (*parser).parseSubject,
+}
+
+func (p *parser) parseLine(lineNumber int, line string) error {
+	directive, args, _ := strings.Cut(line, " ")
+	directive = strings.ToLower(directive)
+	if directive == "route" {
+		return p.startRoute(lineNumber, args)
+	}
+
+	parse, ok := routeDirectives[directive]
+	if !ok {
+		return fmt.Errorf("line %d: invalid line: %s", lineNumber, line)
+	}
+	if p.route == nil {
+		return fmt.Errorf("line %d: %s without route: %s", lineNumber, directive, line)
+	}
+	if err := parse(p, args); err != nil {
+		return fmt.Errorf("line %d: %w", lineNumber, err)
+	}
+	return nil
+}
+
+func (p *parser) startRoute(lineNumber int, args string) error {
+	domains, err := parseRouteDomains(args)
+	if err != nil {
+		return fmt.Errorf("line %d: %w", lineNumber, err)
+	}
+	if err := p.finishRoute(); err != nil {
+		return err
+	}
+	p.route = &proxy.Route{
+		Domains:   domains,
+		Upstreams: []proxy.Upstream{},
+	}
+	p.routeLine = lineNumber
+	return nil
+}
+
+func (p *parser) finishRoute() error {
+	if p.route == nil {
+		return nil
+	}
+	if len(p.route.Upstreams) == 0 {
+		return fmt.Errorf("line %d: no upstreams specified for route %s", p.routeLine, p.route.Domains)
+	}
+	p.routes = append(p.routes, p.route)
+	return nil
+}
+
+func (p *parser) parseUpstream(args string) error {
+	host, err := parseUpstreamAddress(args)
+	if err != nil {
+		return err
+	}
+	p.route.Upstreams = append(p.route.Upstreams, proxy.Upstream{Host: host})
+	return nil
+}
+
+func (p *parser) parseProvider(args string) error {
+	if p.route.Provider != "" {
+		return fmt.Errorf("route %s has multiple providers", p.route.Domains)
+	}
+	p.route.Provider = args
+	return nil
+}
+
+func (p *parser) parseFallback(string) error {
+	if p.fallback != nil {
+		return fmt.Errorf("multiple fallback routes specified: %s and %s", p.route.Domains, p.fallback.Domains)
+	}
+	p.fallback = p.route
+	return nil
+}
+
+func (p *parser) parseRedirectToPrimary(string) error {
+	if p.route.RedirectToPrimary {
+		return fmt.Errorf("multiple redirect-to-primary options specified in route %s", p.route.Domains)
+	}
+	if len(p.route.Domains) < 2 {
+		return fmt.Errorf("redirect-to-primary specified with only a single domain in route %s", p.route.Domains)
+	}
+	p.route.RedirectToPrimary = true
+	return nil
+}
+
+func (p *parser) parseSubject(args string) error {
+	if args == "" {
+		return fmt.Errorf("no domains specified for subject in route %s", p.route.Domains)
+	}
+	p.route.Subject = append(p.route.Subject, strings.Fields(args)...)
+	return nil
 }
 
 func parseRouteDomains(args string) ([]string, error) {
