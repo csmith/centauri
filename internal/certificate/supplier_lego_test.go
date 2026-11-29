@@ -83,13 +83,19 @@ type fakeRegistrar struct {
 	updated    bool
 }
 
-func (f *fakeRegistrar) Register(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error) {
+func (f *fakeRegistrar) Register(
+	ctx context.Context,
+	options registration.RegisterOptions,
+) (*acme.ExtendedAccount, error) {
 	f.opts = options
 	f.registered = true
 	return f.res, f.err
 }
 
-func (f *fakeRegistrar) RegisterWithExternalAccountBinding(ctx context.Context, options registration.RegisterEABOptions) (*acme.ExtendedAccount, error) {
+func (f *fakeRegistrar) RegisterWithExternalAccountBinding(
+	ctx context.Context,
+	options registration.RegisterEABOptions,
+) (*acme.ExtendedAccount, error) {
 	f.eabOpts = options
 	f.registered = true
 	return f.res, f.err
@@ -162,7 +168,9 @@ func savedAccount(t *testing.T, email, directory string) (string, crypto.Signer)
 	path := filepath.Join(t.TempDir(), "user.json")
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	user := &acmeUser{email: email, directory: directory, key: privateKey}
-	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"}}
+	r := &fakeRegistrar{
+		res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"},
+	}
 	require.NoError(t, user.registerAndSave(t.Context(), r, path))
 	return path, privateKey
 }
@@ -188,7 +196,9 @@ func Test_acmeUser_ensureAccount_registersWithSameKeyWhenDirectoryChanges(t *tes
 	assert.Nil(t, user.GetRegistration())
 	assert.Equal(t, key, user.GetPrivateKey())
 
-	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://prod.example.com/acme/reg/2"}}
+	r := &fakeRegistrar{
+		res: &acme.ExtendedAccount{Location: "https://prod.example.com/acme/reg/2"},
+	}
 	require.NoError(t, user.ensureAccount(t.Context(), r, path))
 	assert.True(t, r.registered)
 	assert.Equal(t, "https://prod.example.com/acme/reg/2", user.GetRegistration().Location)
@@ -231,7 +241,9 @@ func Test_acmeUser_ensureAccount_updatesContactWhenEmailChanges(t *testing.T) {
 	require.NoError(t, user.load(path))
 	assert.Equal(t, "new@example.com", user.GetEmail())
 
-	r := &fakeRegistrar{res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"}}
+	r := &fakeRegistrar{
+		res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"},
+	}
 	require.NoError(t, user.ensureAccount(t.Context(), r, path))
 	assert.True(t, r.updated)
 	assert.False(t, r.registered)
@@ -595,8 +607,16 @@ func Test_Supplier_UpdateRenewalInfo_updatesARIDetails(t *testing.T) {
 	require.NoError(t, s.UpdateRenewalInfo(t.Context(), cert))
 
 	assert.Equal(t, "https://example.com/explanation", cert.AriExplanation)
-	assert.True(t, cert.AriNextUpdate.After(before.Add(time.Hour*6-time.Second)), "AriNextUpdate should be approximately now + RetryAfter")
-	assert.True(t, cert.AriNextUpdate.Before(before.Add(time.Hour*6+time.Second)), "AriNextUpdate should be approximately now + RetryAfter")
+	assert.True(
+		t,
+		cert.AriNextUpdate.After(before.Add(time.Hour*6-time.Second)),
+		"AriNextUpdate should be approximately now + RetryAfter",
+	)
+	assert.True(
+		t,
+		cert.AriNextUpdate.Before(before.Add(time.Hour*6+time.Second)),
+		"AriNextUpdate should be approximately now + RetryAfter",
+	)
 	assert.True(t, !cert.AriRenewalTime.Before(windowStart), "AriRenewalTime should be >= window start")
 	assert.True(t, cert.AriRenewalTime.Before(windowEnd), "AriRenewalTime should be < window end")
 }
@@ -671,11 +691,31 @@ func Test_ParseResolvers(t *testing.T) {
 		input string
 		want  []string
 	}{
-		{"empty string", "", nil},
-		{"whitespace only", " , ,, ", nil},
-		{"single resolver", "127.0.0.1:53", []string{"127.0.0.1:53"}},
-		{"multiple resolvers", "127.0.0.1:53,8.8.8.8:53", []string{"127.0.0.1:53", "8.8.8.8:53"}},
-		{"multiple resolvers with whitespace", " 127.0.0.1:53 , 8.8.8.8:53 ", []string{"127.0.0.1:53", "8.8.8.8:53"}},
+		{
+			"empty string",
+			"",
+			nil,
+		},
+		{
+			"whitespace only",
+			" , ,, ",
+			nil,
+		},
+		{
+			"single resolver",
+			"127.0.0.1:53",
+			[]string{"127.0.0.1:53"},
+		},
+		{
+			"multiple resolvers",
+			"127.0.0.1:53,8.8.8.8:53",
+			[]string{"127.0.0.1:53", "8.8.8.8:53"},
+		},
+		{
+			"multiple resolvers with whitespace",
+			" 127.0.0.1:53 , 8.8.8.8:53 ",
+			[]string{"127.0.0.1:53", "8.8.8.8:53"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

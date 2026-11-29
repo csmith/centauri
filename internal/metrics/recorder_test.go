@@ -36,8 +36,10 @@ func routedRequest(t *testing.T, routes ...*proxy.Route) *http.Request {
 }
 
 var exampleRoute = &proxy.Route{
-	Domains:   []string{"example.com"},
-	Upstreams: []proxy.Upstream{{Host: "upstream:8080"}},
+	Domains: []string{"example.com"},
+	Upstreams: []proxy.Upstream{
+		{Host: "upstream:8080"},
+	},
 }
 
 func Test_Recorder_TracksBadGatewayErrors(t *testing.T) {
@@ -54,7 +56,10 @@ func Test_Recorder_TracksBadGatewayErrors(t *testing.T) {
 centauri_response_total{route="example.com",status="502"} 1
 `
 
-	assert.NoError(t, testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"))
+	assert.NoError(
+		t,
+		testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"),
+	)
 }
 
 func Test_Recorder_DoesNotTrackBadGatewayWhenClientCancelled(t *testing.T) {
@@ -89,13 +94,18 @@ centauri_response_total{route="example.com",status="200"} 2
 centauri_response_total{route="example.com",status="404"} 1
 `
 
-	assert.NoError(t, testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"))
+	assert.NoError(
+		t,
+		testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"),
+	)
 }
 
 func Test_Recorder_IgnoresForwardedHostWhenLabellingResponses(t *testing.T) {
 	other := &proxy.Route{
-		Domains:   []string{"other.example.com"},
-		Upstreams: []proxy.Upstream{{Host: "other:8080"}},
+		Domains: []string{"other.example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: "other:8080"},
+		},
 	}
 	rec := NewRecorder()
 
@@ -110,7 +120,10 @@ func Test_Recorder_IgnoresForwardedHostWhenLabellingResponses(t *testing.T) {
 centauri_response_total{route="example.com",status="200"} 1
 `
 
-	assert.NoError(t, testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"))
+	assert.NoError(
+		t,
+		testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_response_total"),
+	)
 }
 
 func Test_Recorder_DoesNotTrackResponsesWithoutDecision(t *testing.T) {
@@ -146,7 +159,10 @@ centauri_tls_hello_total{known="false"} 1
 centauri_tls_hello_total{known="true"} 2
 `
 
-	assert.NoError(t, testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_tls_hello_total"))
+	assert.NoError(
+		t,
+		testutil.CollectAndCompare(rec.registry, bytes.NewBufferString(expected), "centauri_tls_hello_total"),
+	)
 }
 
 func Test_Recorder_TracksBlockedUpstreams(t *testing.T) {

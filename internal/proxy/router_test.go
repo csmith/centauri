@@ -220,13 +220,22 @@ func (h *recordingHandler) ServeHTTP(_ http.ResponseWriter, request *http.Reques
 }
 
 func Test_Manager_Decide(t *testing.T) {
-	main := &Route{Domains: []string{"example.com", "www.example.com"}, Upstreams: []Upstream{{Host: "main:8080"}}}
+	main := &Route{
+		Domains: []string{"example.com", "www.example.com"},
+		Upstreams: []Upstream{
+			{Host: "main:8080"},
+		},
+	}
 	redirect := &Route{
-		Domains:           []string{"Primary.example.net", "alt.example.net"},
-		Upstreams:         []Upstream{{Host: "redirect:8080"}},
+		Domains: []string{"Primary.example.net", "alt.example.net"},
+		Upstreams: []Upstream{
+			{Host: "redirect:8080"},
+		},
 		RedirectToPrimary: true,
 	}
-	manager := newTestManager(t, nil, main, redirect, &Route{Domains: []string{"empty.example.com"}})
+	manager := newTestManager(t, nil, main, redirect, &Route{
+		Domains: []string{"empty.example.com"},
+	})
 
 	tests := []struct {
 		host     string
@@ -235,17 +244,57 @@ func Test_Manager_Decide(t *testing.T) {
 		route    *Route
 		redirect string
 	}{
-		{host: "example.com", outcome: OutcomeProxy, route: main},
-		{host: "www.example.com", outcome: OutcomeProxy, route: main},
-		{host: "EXAMPLE.com", outcome: OutcomeProxy, route: main},
-		{host: "example.com:8443", outcome: OutcomeProxy, route: main},
-		{host: "example.com.", outcome: OutcomeProxy, route: main},
-		{host: "Example.Com.:443", outcome: OutcomeProxy, route: main},
-		{host: "example.org", outcome: OutcomeUnrouted},
-		{host: "127.0.0.1", outcome: OutcomeUnrouted},
-		{host: "", outcome: OutcomeUnrouted},
-		{host: "empty.example.com", outcome: OutcomeUnrouted},
-		{host: "primary.example.net", outcome: OutcomeProxy, route: redirect},
+		{
+			host:    "example.com",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "www.example.com",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "EXAMPLE.com",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "example.com:8443",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "example.com.",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "Example.Com.:443",
+			outcome: OutcomeProxy,
+			route:   main,
+		},
+		{
+			host:    "example.org",
+			outcome: OutcomeUnrouted,
+		},
+		{
+			host:    "127.0.0.1",
+			outcome: OutcomeUnrouted,
+		},
+		{
+			host:    "",
+			outcome: OutcomeUnrouted,
+		},
+		{
+			host:    "empty.example.com",
+			outcome: OutcomeUnrouted,
+		},
+		{
+			host:    "primary.example.net",
+			outcome: OutcomeProxy,
+			route:   redirect,
+		},
 		{
 			host:     "alt.example.net",
 			outcome:  OutcomeRedirect,
@@ -292,7 +341,12 @@ func Test_Manager_Decide_normalisesHost(t *testing.T) {
 }
 
 func Test_Manager_Decide_usesFallbackForUnknownHosts(t *testing.T) {
-	fallback := &Route{Domains: []string{"fallback.example.com"}, Upstreams: []Upstream{{Host: "fallback:8080"}}}
+	fallback := &Route{
+		Domains: []string{"fallback.example.com"},
+		Upstreams: []Upstream{
+			{Host: "fallback:8080"},
+		},
+	}
 	manager := newTestManager(t, fallback)
 
 	for _, host := range []string{"example.org", "127.0.0.1:8080", "[::1]"} {
@@ -307,8 +361,12 @@ func Test_Manager_Decide_usesFallbackForUnknownHosts(t *testing.T) {
 
 func Test_Manager_Decide_picksUpstreamFromRoute(t *testing.T) {
 	route := &Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []Upstream{{Host: "one:8080"}, {Host: "two:8080"}, {Host: "three:8080"}},
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "one:8080"},
+			{Host: "two:8080"},
+			{Host: "three:8080"},
+		},
 	}
 	manager := newTestManager(t, nil, route)
 
@@ -328,7 +386,12 @@ func Test_Manager_Decide_doesNotRouteWithoutCertificate(t *testing.T) {
 		t,
 		func(t *testing.T) {
 			manager := NewManager(&fakeCertManager{err: errors.New("ruh roh"), existingErr: errors.New("ruh roh")})
-			route := &Route{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: "upstream:8080"}}}
+			route := &Route{
+				Domains: []string{"example.com"},
+				Upstreams: []Upstream{
+					{Host: "upstream:8080"},
+				},
+			}
 			require.NoError(t, manager.SetRoutes(t.Context(), []*Route{route}, route))
 			synctest.Wait()
 
@@ -352,7 +415,12 @@ func Test_Decision_nilIsUnrouted(t *testing.T) {
 }
 
 func Test_Router_passesProxiedRequestsToNextWithDecision(t *testing.T) {
-	route := &Route{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: "upstream:8080"}}}
+	route := &Route{
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+	}
 	next, unrouted := &recordingHandler{}, &recordingHandler{}
 
 	NewRouter(newTestManager(t, nil, route), next, unrouted).ServeHTTP(
@@ -369,8 +437,15 @@ func Test_Router_passesProxiedRequestsToNextWithDecision(t *testing.T) {
 
 func Test_Router_passesUnroutedRequestsToUnroutedHandler(t *testing.T) {
 	routes := []*Route{
-		{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: "upstream:8080"}}},
-		{Domains: []string{"empty.example.com"}},
+		{
+			Domains: []string{"example.com"},
+			Upstreams: []Upstream{
+				{Host: "upstream:8080"},
+			},
+		},
+		{
+			Domains: []string{"empty.example.com"},
+		},
 	}
 	for _, target := range []string{"http://127.0.0.1:9090/metrics", "http://empty.example.com/"} {
 		next, unrouted := &recordingHandler{}, &recordingHandler{}
@@ -388,8 +463,10 @@ func Test_Router_passesUnroutedRequestsToUnroutedHandler(t *testing.T) {
 
 func Test_Router_redirectsToPrimaryWithoutModifyingRequest(t *testing.T) {
 	route := &Route{
-		Domains:           []string{"example.com", "www.example.com"},
-		Upstreams:         []Upstream{{Host: "upstream:8080"}},
+		Domains: []string{"example.com", "www.example.com"},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
 		RedirectToPrimary: true,
 	}
 	next, unrouted := &recordingHandler{}, &recordingHandler{}
@@ -427,15 +504,25 @@ func Test_Router_requestKeepsItsRouteWhenConfigReloadedMidRequest(t *testing.T) 
 	defer errorUpstream.Close()
 
 	original := &Route{
-		Domains:       []string{"example.com"},
-		Upstreams:     []Upstream{{Host: "original:8080"}},
-		Headers:       []Header{{Name: "X-Route", Value: "original", Operation: HeaderOpReplace}},
-		ErrorMappings: []ErrorMapping{{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()}},
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "original:8080"},
+		},
+		Headers: []Header{
+			{Name: "X-Route", Value: "original", Operation: HeaderOpReplace},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	replacement := &Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []Upstream{{Host: "replacement:8080"}},
-		Headers:   []Header{{Name: "X-Route", Value: "replacement", Operation: HeaderOpReplace}},
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "replacement:8080"},
+		},
+		Headers: []Header{
+			{Name: "X-Route", Value: "replacement", Operation: HeaderOpReplace},
+		},
 	}
 
 	for _, fail := range []bool{false, true} {

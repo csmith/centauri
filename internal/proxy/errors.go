@@ -33,7 +33,11 @@ func checkErrorRedirect(request *http.Request, via []*http.Request) error {
 	}
 	original := via[0].URL
 	if request.URL.Scheme != original.Scheme || normaliseAddress(request.URL.Host) != normaliseAddress(original.Host) {
-		return fmt.Errorf("refusing to follow redirect from %s to another host: %s", original.Host, request.URL.Redacted())
+		return fmt.Errorf(
+			"refusing to follow redirect from %s to another host: %s",
+			original.Host,
+			request.URL.Redacted(),
+		)
 	}
 	return nil
 }

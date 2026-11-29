@@ -41,7 +41,11 @@ func Parse(reader io.Reader) (routes []*proxy.Route, fallback *proxy.Route, err 
 			}
 			if route != nil {
 				if len(route.Upstreams) == 0 {
-					return nil, nil, fmt.Errorf("line %d: no upstreams specified for route %s", routeLine, route.Domains)
+					return nil, nil, fmt.Errorf(
+						"line %d: no upstreams specified for route %s",
+						routeLine,
+						route.Domains,
+					)
 				}
 				routes = append(routes, route)
 			}
@@ -103,7 +107,10 @@ func Parse(reader io.Reader) (routes []*proxy.Route, fallback *proxy.Route, err 
 				break
 			}
 			if len(route.Domains) < 2 {
-				lineErr = fmt.Errorf("redirect-to-primary specified with only a single domain in route %s", route.Domains)
+				lineErr = fmt.Errorf(
+					"redirect-to-primary specified with only a single domain in route %s",
+					route.Domains,
+				)
 				break
 			}
 			route.RedirectToPrimary = true

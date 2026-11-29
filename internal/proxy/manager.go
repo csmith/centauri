@@ -17,7 +17,12 @@ import (
 // GetExistingCertificate should return a nil certificate and no error if there is no usable stored certificate, and
 // only return an error if the lookup itself failed.
 type CertificateProvider interface {
-	GetCertificate(ctx context.Context, preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error)
+	GetCertificate(
+		ctx context.Context,
+		preferredSupplier string,
+		subject string,
+		altNames []string,
+	) (*tls.Certificate, error)
 	GetExistingCertificate(preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error)
 }
 
@@ -208,7 +213,10 @@ func (m *Manager) loadCertificate(route *Route, current *tls.Certificate) {
 		)
 		cert = current
 	} else if cert == nil {
-		slog.Info("No existing certificate found, route will not be served until cert is obtained", "route", route.Domains[0])
+		slog.Info(
+			"No existing certificate found, route will not be served until cert is obtained",
+			"route", route.Domains[0],
+		)
 	}
 	route.setCertificate(cert)
 }

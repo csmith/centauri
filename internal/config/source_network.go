@@ -191,7 +191,10 @@ func (n *NetworkSource) readAndApplyConfig(ctx context.Context, conn net.Conn, u
 		return fmt.Errorf("failed to read version header: %w", err)
 	}
 
-	if versionHeader[0] != 0x00 || versionHeader[1] != 0x00 || versionHeader[2] != 0x00 || versionHeader[3] != protocolVersion {
+	if versionHeader[0] != 0x00 ||
+		versionHeader[1] != 0x00 ||
+		versionHeader[2] != 0x00 ||
+		versionHeader[3] != protocolVersion {
 		return fmt.Errorf("unsupported protocol version: %v", versionHeader)
 	}
 

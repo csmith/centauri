@@ -111,7 +111,9 @@ func (r *Rewriter) RewriteResponse(response *http.Response) error {
 // to an error upstream then a response is served from it; otherwise fn is called to serve a
 // fallback response. If the client cancelled the request, fn is called without trying an error
 // upstream.
-func (r *Rewriter) RewriteError(fn func(http.ResponseWriter, *http.Request, error)) func(http.ResponseWriter, *http.Request, error) {
+func (r *Rewriter) RewriteError(
+	fn func(http.ResponseWriter, *http.Request, error),
+) func(http.ResponseWriter, *http.Request, error) {
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if ClientCancelled(req) {
 			slog.Debug("Client cancelled request before upstream responded", "host", req.Host, "error", err)

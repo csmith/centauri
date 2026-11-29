@@ -21,7 +21,12 @@ func NewSelfSignedSupplier() *SelfSignedSupplier {
 	return &SelfSignedSupplier{}
 }
 
-func (s *SelfSignedSupplier) GetCertificate(_ context.Context, subject string, altNames []string, shouldStaple bool) (*Details, error) {
+func (s *SelfSignedSupplier) GetCertificate(
+	_ context.Context,
+	subject string,
+	altNames []string,
+	shouldStaple bool,
+) (*Details, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err

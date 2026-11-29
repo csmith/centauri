@@ -56,7 +56,14 @@ func Test_sanitiseHeaders(t *testing.T) {
 	removed := sanitiseHeaders(headers)
 
 	assert.ElementsMatch(t, []string{"X-Real-Ip", "X_real_ip", "X-Forwarded-Port"}, removed)
-	assert.Equal(t, http.Header{"Accept": {"text/html"}, "Some-Header": {"a", "b"}}, headers)
+	assert.Equal(
+		t,
+		http.Header{
+			"Accept":      {"text/html"},
+			"Some-Header": {"a", "b"},
+		},
+		headers,
+	)
 }
 
 func Fuzz_sanitiseHeaders(f *testing.F) {
@@ -64,7 +71,11 @@ func Fuzz_sanitiseHeaders(f *testing.F) {
 	f.Add("Tailscale_User_Login", "X-Forwarded-Port")
 	f.Fuzz(
 		func(t *testing.T, a, b string) {
-			headers := http.Header{a: {"value"}, b: {"value"}, http.CanonicalHeaderKey(a): {"value"}}
+			headers := http.Header{
+				a:                          {"value"},
+				b:                          {"value"},
+				http.CanonicalHeaderKey(a): {"value"},
+			}
 			sanitiseHeaders(headers)
 			for name := range headers {
 				assert.False(t, bannedHeader(name), name)
@@ -75,7 +86,9 @@ func Fuzz_sanitiseHeaders(f *testing.F) {
 
 func Test_XForwardedForDecorator_passesOtherForwardedHeadersFromTrustedDownstreams(t *testing.T) {
 	_, trustedNet, _ := net.ParseCIDR("192.168.1.0/24")
-	decorator := &xForwardedForDecorator{trustedDownstreams: []net.IPNet{*trustedNet}}
+	decorator := &xForwardedForDecorator{
+		trustedDownstreams: []net.IPNet{*trustedNet},
+	}
 
 	for _, remoteAddr := range []string{"192.168.1.10:5678", "10.0.0.1:5678"} {
 		reqIn := &http.Request{
@@ -260,12 +273,16 @@ func Test_XForwardedForDecorator_withTrustedDownstreams_preservesExistingHeaders
 
 func Test_XForwardedForDecorator_withTrustedDownstreams_keepsEveryForwardedForLine(t *testing.T) {
 	_, trustedNet, _ := net.ParseCIDR("192.168.1.0/24")
-	decorator := &xForwardedForDecorator{trustedDownstreams: []net.IPNet{*trustedNet}}
+	decorator := &xForwardedForDecorator{
+		trustedDownstreams: []net.IPNet{*trustedNet},
+	}
 
 	reqIn := &http.Request{
 		Host:       "example.com",
 		RemoteAddr: "192.168.1.10:5678",
-		Header:     http.Header{"X-Forwarded-For": {"1.1.1.1", "2.2.2.2, 3.3.3.3"}},
+		Header: http.Header{
+			"X-Forwarded-For": {"1.1.1.1", "2.2.2.2, 3.3.3.3"},
+		},
 	}
 	reqOut := &http.Request{Host: "example.com", RemoteAddr: "192.168.1.10:5678", Header: make(http.Header)}
 
@@ -415,29 +432,69 @@ func Test_sanitiseHeaders_removesH2CUpgrades(t *testing.T) {
 		upgrade []string
 		removed bool
 	}{
-		{"h2c", []string{"h2c"}, true},
-		{"mixed case", []string{"H2C"}, true},
-		{"in a list", []string{"websocket, h2c"}, true},
-		{"in a second value", []string{"websocket", "h2c"}, true},
-		{"with a version", []string{"h2c/1"}, true},
-		{"websocket", []string{"websocket"}, false},
-		{"tcp", []string{"tcp"}, false},
+		{
+			"h2c",
+			[]string{"h2c"},
+			true,
+		},
+		{
+			"mixed case",
+			[]string{"H2C"},
+			true,
+		},
+		{
+			"in a list",
+			[]string{"websocket, h2c"},
+			true,
+		},
+		{
+			"in a second value",
+			[]string{"websocket", "h2c"},
+			true,
+		},
+		{
+			"with a version",
+			[]string{"h2c/1"},
+			true,
+		},
+		{
+			"websocket",
+			[]string{"websocket"},
+			false,
+		},
+		{
+			"tcp",
+			[]string{"tcp"},
+			false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := http.Header{"Connection": {"Upgrade"}, "Upgrade": tt.upgrade}
+			h := http.Header{
+				"Connection": {"Upgrade"},
+				"Upgrade":    tt.upgrade,
+			}
 			sanitiseHeaders(h)
 			if tt.removed {
 				assert.Empty(t, h)
 			} else {
-				assert.Equal(t, http.Header{"Connection": {"Upgrade"}, "Upgrade": tt.upgrade}, h)
+				assert.Equal(
+					t,
+					http.Header{
+						"Connection": {"Upgrade"},
+						"Upgrade":    tt.upgrade,
+					},
+					h,
+				)
 			}
 		})
 	}
 }
 
 func Test_sanitiseHeaders_removesHTTP2Settings(t *testing.T) {
-	h := http.Header{"Http2-Settings": {"AAMAAABkAAQAAP__"}}
+	h := http.Header{
+		"Http2-Settings": {"AAMAAABkAAQAAP__"},
+	}
 	assert.Equal(t, []string{"Http2-Settings"}, sanitiseHeaders(h))
 	assert.Empty(t, h)
 }

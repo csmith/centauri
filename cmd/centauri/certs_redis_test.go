@@ -22,11 +22,7 @@ import (
 )
 
 func Test_Run_ErrorsIfRedisCertificateStoreUnreachable(t *testing.T) {
-	err := runTest(
-		make(chan os.Signal, 1),
-		"CERTIFICATE_STORE_TYPE", "redis",
-		"REDIS_ADDRESS", "127.0.0.1:1",
-	)
+	err := runTest(make(chan os.Signal, 1), "CERTIFICATE_STORE_TYPE", "redis", "REDIS_ADDRESS", "127.0.0.1:1")
 
 	assert.ErrorContains(t, err, "certificate store error")
 	assert.ErrorContains(t, err, "unable to reach redis")
@@ -39,11 +35,16 @@ func Test_Run_UsesRedisCertificateStore(t *testing.T) {
 
 	c := startCentauri(
 		t,
-		"CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER", "selfsigned",
-		"CERTIFICATE_STORE_TYPE", "redis",
-		"REDIS_ADDRESS", server.Addr(),
-		"REDIS_KEY_PREFIX", "centauri-test",
+		"CONFIG",
+		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER",
+		"selfsigned",
+		"CERTIFICATE_STORE_TYPE",
+		"redis",
+		"REDIS_ADDRESS",
+		server.Addr(),
+		"REDIS_KEY_PREFIX",
+		"centauri-test",
 	)
 
 	start := time.Now()
@@ -79,19 +80,32 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithRedisStore(t *testing.T) {
 
 	c := startCentauri(
 		t,
-		"CONFIG", writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
-		"PROVIDER", "lego",
-		"DNS_PROVIDER", "exec",
-		"EXEC_PATH", testdata.Path("update.sh"),
-		"ACME_EMAIL", "test@example.com",
-		"ACME_DIRECTORY", p.directory,
-		"CHALLTESTSRV_MANAGEMENT_ADDRESS", p.challengeManagementAddress,
-		"ACME_DISABLE_PROPAGATION_CHECK", "true",
-		"USER_DATA", userPem.Name(),
-		"CERTIFICATE_STORE_TYPE", "redis",
-		"REDIS_ADDRESS", server.Addr(),
-		"REDIS_KEY_PREFIX", "centauri-test",
-		"LEGO_CA_CERTIFICATES", testdata.Path("pebble.minica.pem"),
+		"CONFIG",
+		writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER",
+		"lego",
+		"DNS_PROVIDER",
+		"exec",
+		"EXEC_PATH",
+		testdata.Path("update.sh"),
+		"ACME_EMAIL",
+		"test@example.com",
+		"ACME_DIRECTORY",
+		p.directory,
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS",
+		p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK",
+		"true",
+		"USER_DATA",
+		userPem.Name(),
+		"CERTIFICATE_STORE_TYPE",
+		"redis",
+		"REDIS_ADDRESS",
+		server.Addr(),
+		"REDIS_KEY_PREFIX",
+		"centauri-test",
+		"LEGO_CA_CERTIFICATES",
+		testdata.Path("pebble.minica.pem"),
 	)
 
 	start := time.Now()

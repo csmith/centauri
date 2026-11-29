@@ -280,18 +280,31 @@ func Test_RedisStore_pruneScript_onlyDeletesUnchangedEntries(t *testing.T) {
 	renewed := `{"subject":"example.com","notAfter":"2099-01-01T00:00:00Z"}`
 
 	// Two certificates that have expired when we read the store...
-	require.NoError(t, store.client.HSet(ctx, store.certificatesKey(),
-		";expired.example.com", expired,
-		";renewed.example.com", expired,
-	).Err())
+	require.NoError(
+		t,
+		store.client.HSet(ctx,
+			store.certificatesKey(),
+			";expired.example.com",
+			expired,
+			";renewed.example.com",
+			expired,
+		).Err(),
+	)
 
 	// ...then, after our read but before our prune, another instance renews one of them.
 	require.NoError(t, store.client.HSet(ctx, store.certificatesKey(), ";renewed.example.com", renewed).Err())
 
-	require.NoError(t, store.client.Eval(ctx, pruneCertificatesScript, []string{store.certificatesKey()},
-		";expired.example.com", expired,
-		";renewed.example.com", expired,
-	).Err())
+	require.NoError(
+		t,
+		store.client.Eval(ctx,
+			pruneCertificatesScript,
+			[]string{store.certificatesKey()},
+			";expired.example.com",
+			expired,
+			";renewed.example.com",
+			expired,
+		).Err(),
+	)
 
 	existsExpired, err := store.client.HExists(ctx, store.certificatesKey(), ";expired.example.com").Result()
 	require.NoError(t, err)
@@ -322,7 +335,11 @@ func Test_RedisStore_operationsAreBounded(t *testing.T) {
 	redisOperationTimeout = 100 * time.Millisecond
 	t.Cleanup(func() { redisOperationTimeout = 5 * time.Second })
 
-	client := redis.NewClient(&redis.Options{Addr: listener.Addr().String(), MaxRetries: -1, ContextTimeoutEnabled: true})
+	client := redis.NewClient(&redis.Options{
+		Addr:                  listener.Addr().String(),
+		MaxRetries:            -1,
+		ContextTimeoutEnabled: true,
+	})
 	t.Cleanup(func() { _ = client.Close() })
 
 	store := &RedisStore{client: client, keyPrefix: "test", locks: make(map[string]*redisLock)}

@@ -24,7 +24,12 @@ type fakeCertManager struct {
 	altNames          []string
 }
 
-func (f *fakeCertManager) GetCertificate(_ context.Context, preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error) {
+func (f *fakeCertManager) GetCertificate(
+	_ context.Context,
+	preferredSupplier string,
+	subject string,
+	altNames []string,
+) (*tls.Certificate, error) {
 	f.preferredSupplier = preferredSupplier
 	f.subject = subject
 	f.altNames = altNames
@@ -136,7 +141,9 @@ func Test_Manager_SetRoutes_obtainsCertificateForFallbackNotInRoutes(t *testing.
 					certificate: dummyCert,
 				},
 			)
-			fallback := &Route{Domains: []string{"fallback.example.com"}}
+			fallback := &Route{
+				Domains: []string{"fallback.example.com"},
+			}
 			_ = manager.SetRoutes(t.Context(), nil, fallback)
 			synctest.Wait()
 
@@ -151,7 +158,9 @@ func Test_Manager_SetRoutes_concurrentWithLookupsOfFallback(t *testing.T) {
 	go func() {
 		defer close(done)
 		for range 1000 {
-			_ = manager.SetRoutes(t.Context(), nil, &Route{Domains: []string{"example.com"}})
+			_ = manager.SetRoutes(t.Context(), nil, &Route{
+				Domains: []string{"example.com"},
+			})
 		}
 	}()
 
@@ -367,14 +376,29 @@ func Test_Manager_SetRoutes_keepsCurrentCertificateForSameNamesIfLookupFails(t *
 			}
 
 			manager := NewManager(certManager)
-			_ = manager.SetRoutes(t.Context(), []*Route{{Domains: []string{"example.com", "www.example.com"}}}, nil)
+			_ = manager.SetRoutes(
+				t.Context(),
+				[]*Route{
+					{
+						Domains: []string{"example.com", "www.example.com"},
+					},
+				},
+				nil,
+			)
 			synctest.Wait()
 
 			certManager.err = errors.New("ruh roh")
 			certManager.existingErr = errors.New("store unavailable")
-			sameNames := &Route{Domains: []string{"example.com", "www.example.com"}}
-			otherNames := &Route{Domains: []string{"example.net"}}
-			otherProvider := &Route{Domains: []string{"example.com", "www.example.com"}, Provider: "other"}
+			sameNames := &Route{
+				Domains: []string{"example.com", "www.example.com"},
+			}
+			otherNames := &Route{
+				Domains: []string{"example.net"},
+			}
+			otherProvider := &Route{
+				Domains:  []string{"example.com", "www.example.com"},
+				Provider: "other",
+			}
 			_ = manager.SetRoutes(t.Context(), []*Route{sameNames, otherNames, otherProvider}, nil)
 			synctest.Wait()
 
@@ -499,8 +523,12 @@ func Test_Manager_CheckCertificates_updatesAllCertificates(t *testing.T) {
 		_ = manager.SetRoutes(
 			t.Context(),
 			[]*Route{
-				{Domains: []string{"test.deep.example.com", "test.example.com", "example.com"}},
-				{Domains: []string{"test.example.net"}},
+				{
+					Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
+				},
+				{
+					Domains: []string{"test.example.net"},
+				},
 			},
 			nil,
 		)
@@ -523,8 +551,12 @@ func Test_Manager_CheckCertificates_servesRoutesIfNoProvider(t *testing.T) {
 		_ = manager.SetRoutes(
 			t.Context(),
 			[]*Route{
-				{Domains: []string{"test.deep.example.com", "test.example.com", "example.com"}},
-				{Domains: []string{"test.example.net"}},
+				{
+					Domains: []string{"test.deep.example.com", "test.example.com", "example.com"},
+				},
+				{
+					Domains: []string{"test.example.net"},
+				},
 			},
 			nil,
 		)
@@ -539,7 +571,9 @@ func Test_Manager_CheckCertificates_servesRoutesIfNoProvider(t *testing.T) {
 func Test_Manager_MonitorCertificates_checksPeriodicallyUntilCancelled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		certManager := &fakeCertManager{certificate: dummyCert}
-		route := &Route{Domains: []string{"example.com"}}
+		route := &Route{
+			Domains: []string{"example.com"},
+		}
 
 		manager := NewManager(certManager)
 		assert.NoError(t, manager.SetRoutes(t.Context(), []*Route{route}, nil))
@@ -616,19 +650,35 @@ func (r *recordingCertManager) Calls() []string {
 func Test_Manager_CheckCertificates_skipsRoutesRemovedDuringCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		certManager := &recordingCertManager{block: map[string]chan struct{}{"a.com": release}}
+		certManager := &recordingCertManager{
+			block: map[string]chan struct{}{"a.com": release},
+		}
 		manager := NewManager(certManager)
 
 		_ = manager.SetRoutes(
 			t.Context(),
-			[]*Route{{Domains: []string{"a.com"}}, {Domains: []string{"removed.com"}}},
+			[]*Route{
+				{
+					Domains: []string{"a.com"},
+				},
+				{
+					Domains: []string{"removed.com"},
+				},
+			},
 			nil,
 		)
 		synctest.Wait()
 
 		_ = manager.SetRoutes(
 			t.Context(),
-			[]*Route{{Domains: []string{"a.com"}}, {Domains: []string{"new.com"}}},
+			[]*Route{
+				{
+					Domains: []string{"a.com"},
+				},
+				{
+					Domains: []string{"new.com"},
+				},
+			},
 			nil,
 		)
 		synctest.Wait()
@@ -649,7 +699,16 @@ func Test_Manager_CheckCertificates_coalescesReloadsDuringCheck(t *testing.T) {
 			fail:  map[string]bool{"bad.com": true},
 		}
 		manager := NewManager(certManager)
-		routes := func() []*Route { return []*Route{{Domains: []string{"bad.com"}}, {Domains: []string{"a.com"}}} }
+		routes := func() []*Route {
+			return []*Route{
+				{
+					Domains: []string{"bad.com"},
+				},
+				{
+					Domains: []string{"a.com"},
+				},
+			}
+		}
 
 		_ = manager.SetRoutes(t.Context(), routes(), nil)
 		synctest.Wait()
@@ -670,10 +729,20 @@ func Test_Manager_CheckCertificates_coalescesReloadsDuringCheck(t *testing.T) {
 
 func Test_Manager_CheckCertificates_retriesUncertifiedRoutesWithBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &recordingCertManager{fail: map[string]bool{"new.com": true}}
+		certManager := &recordingCertManager{
+			fail: map[string]bool{"new.com": true},
+		}
 		manager := NewManager(certManager)
 
-		_ = manager.SetRoutes(t.Context(), []*Route{{Domains: []string{"new.com"}}}, nil)
+		_ = manager.SetRoutes(
+			t.Context(),
+			[]*Route{
+				{
+					Domains: []string{"new.com"},
+				},
+			},
+			nil,
+		)
 		synctest.Wait()
 		assert.Len(t, certManager.Calls(), 1)
 
@@ -702,8 +771,18 @@ func Test_Manager_CheckCertificates_retriesUncertifiedRoutesWithBackoff(t *testi
 
 func Test_Manager_CheckCertificates_capsRetryDelay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		certManager := &recordingCertManager{fail: map[string]bool{"new.com": true}}
-		_ = NewManager(certManager).SetRoutes(t.Context(), []*Route{{Domains: []string{"new.com"}}}, nil)
+		certManager := &recordingCertManager{
+			fail: map[string]bool{"new.com": true},
+		}
+		_ = NewManager(certManager).SetRoutes(
+			t.Context(),
+			[]*Route{
+				{
+					Domains: []string{"new.com"},
+				},
+			},
+			nil,
+		)
 		synctest.Wait()
 
 		// 10m, 20m, 40m, 80m, 160m, 320m, then 6h after each attempt.

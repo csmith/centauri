@@ -14,11 +14,36 @@ func Test_Details_ValidFor(t *testing.T) {
 		period   time.Duration
 		want     bool
 	}{
-		{"Valid for long period", time.Now().Add(time.Hour * 24 * 365 * 10), time.Hour, true},
-		{"Valid for short period", time.Now().Add(time.Hour + time.Minute), time.Hour, true},
-		{"Expired in the past", time.Now().Add(-time.Hour), time.Hour, false},
-		{"Expires in the period", time.Now().Add(time.Minute * 30), time.Hour, false},
-		{"Zero value time", time.Time{}, time.Hour, false},
+		{
+			"Valid for long period",
+			time.Now().Add(time.Hour * 24 * 365 * 10),
+			time.Hour,
+			true,
+		},
+		{
+			"Valid for short period",
+			time.Now().Add(time.Hour + time.Minute),
+			time.Hour,
+			true,
+		},
+		{
+			"Expired in the past",
+			time.Now().Add(-time.Hour),
+			time.Hour,
+			false,
+		},
+		{
+			"Expires in the period",
+			time.Now().Add(time.Minute * 30),
+			time.Hour,
+			false,
+		},
+		{
+			"Zero value time",
+			time.Time{},
+			time.Hour,
+			false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -35,11 +60,36 @@ func Test_Details_HasStapleFor(t *testing.T) {
 		period     time.Duration
 		want       bool
 	}{
-		{"Valid for long period", time.Now().Add(time.Hour * 24 * 365 * 10), time.Hour, true},
-		{"Valid for short period", time.Now().Add(time.Hour + time.Minute), time.Hour, true},
-		{"Expired in the past", time.Now().Add(-time.Hour), time.Hour, false},
-		{"Expires in the period", time.Now().Add(time.Minute * 30), time.Hour, false},
-		{"Zero value time", time.Time{}, time.Hour, false},
+		{
+			"Valid for long period",
+			time.Now().Add(time.Hour * 24 * 365 * 10),
+			time.Hour,
+			true,
+		},
+		{
+			"Valid for short period",
+			time.Now().Add(time.Hour + time.Minute),
+			time.Hour,
+			true,
+		},
+		{
+			"Expired in the past",
+			time.Now().Add(-time.Hour),
+			time.Hour,
+			false,
+		},
+		{
+			"Expires in the period",
+			time.Now().Add(time.Minute * 30),
+			time.Hour,
+			false,
+		},
+		{
+			"Zero value time",
+			time.Time{},
+			time.Hour,
+			false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,18 +110,136 @@ func Test_Details_IsFor(t *testing.T) {
 		queryNames args
 		want       bool
 	}{
-		{"Subject only, matches", args{subject: "example.com"}, args{subject: "example.com"}, true},
-		{"Subject only, doesn't match", args{subject: "example.com"}, args{subject: "example.org"}, false},
-		{"Subject and alt, matching", args{"example.com", []string{"example.org"}}, args{"example.com", []string{"example.org"}}, true},
-		{"Subject and alt, swapped", args{"example.com", []string{"example.org"}}, args{"example.org", []string{"example.com"}}, false},
-		{"Subject and alt, alt doesn't match", args{"example.com", []string{"example.org"}}, args{"example.com", []string{"example.net"}}, false},
-		{"Subject and alt, checked against only subject", args{"example.com", []string{"example.org"}}, args{subject: "example.com"}, false},
-		{"Subject only, checked against subject and alt", args{subject: "example.com"}, args{"example.com", []string{"example.org"}}, false},
-		{"Extra alt in query", args{"example.com", []string{"example.org"}}, args{"example.com", []string{"example.org", "example.net"}}, false},
-		{"Extra alt in cert", args{"example.com", []string{"example.org", "example.net"}}, args{"example.com", []string{"example.org"}}, false},
-		{"Multiple alts, matching", args{"example.com", []string{"example.org", "example.net"}}, args{"example.com", []string{"example.org", "example.net"}}, true},
-		{"Multiple alts, different order", args{"example.com", []string{"example.org", "example.net"}}, args{"example.com", []string{"example.net", "example.org"}}, true},
-		{"Multiple alts, not matching", args{"example.com", []string{"example.org", "example.net"}}, args{"example.com", []string{"example.org", "example.xyz"}}, false},
+		{
+			"Subject only, matches",
+			args{subject: "example.com"},
+			args{subject: "example.com"},
+			true,
+		},
+		{
+			"Subject only, doesn't match",
+			args{subject: "example.com"},
+			args{subject: "example.org"},
+			false,
+		},
+		{
+			"Subject and alt, matching",
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			true,
+		},
+		{
+			"Subject and alt, swapped",
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			args{
+				"example.org",
+				[]string{"example.com"},
+			},
+			false,
+		},
+		{
+			"Subject and alt, alt doesn't match",
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			args{
+				"example.com",
+				[]string{"example.net"},
+			},
+			false,
+		},
+		{
+			"Subject and alt, checked against only subject",
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			args{
+				subject: "example.com",
+			},
+			false,
+		},
+		{
+			"Subject only, checked against subject and alt",
+			args{
+				subject: "example.com",
+			},
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			false,
+		},
+		{
+			"Extra alt in query",
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			false,
+		},
+		{
+			"Extra alt in cert",
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			args{
+				"example.com",
+				[]string{"example.org"},
+			},
+			false,
+		},
+		{
+			"Multiple alts, matching",
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			true,
+		},
+		{
+			"Multiple alts, different order",
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			args{
+				"example.com",
+				[]string{"example.net", "example.org"},
+			},
+			true,
+		},
+		{
+			"Multiple alts, not matching",
+			args{
+				"example.com",
+				[]string{"example.org", "example.net"},
+			},
+			args{
+				"example.com",
+				[]string{"example.org", "example.xyz"},
+			},
+			false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,15 +261,57 @@ func Test_Details_ShouldRenew(t *testing.T) {
 		want            bool
 	}{
 		// No ARI - falls back to validity check
-		{"No ARI, cert valid for period", time.Now().Add(time.Hour * 24), time.Time{}, time.Hour, false},
-		{"No ARI, cert expires within period", time.Now().Add(time.Minute * 30), time.Time{}, time.Hour, true},
-		{"No ARI, cert already expired", time.Now().Add(-time.Hour), time.Time{}, time.Hour, true},
+		{
+			"No ARI, cert valid for period",
+			time.Now().Add(time.Hour * 24),
+			time.Time{},
+			time.Hour,
+			false,
+		},
+		{
+			"No ARI, cert expires within period",
+			time.Now().Add(time.Minute * 30),
+			time.Time{},
+			time.Hour,
+			true,
+		},
+		{
+			"No ARI, cert already expired",
+			time.Now().Add(-time.Hour),
+			time.Time{},
+			time.Hour,
+			true,
+		},
 
 		// With ARI - uses ARI renewal time
-		{"ARI in future, cert valid", time.Now().Add(time.Hour * 24), time.Now().Add(time.Hour), time.Hour, false},
-		{"ARI in past, cert valid", time.Now().Add(time.Hour * 24), time.Now().Add(-time.Hour), time.Hour, true},
-		{"ARI in future, cert would expire", time.Now().Add(time.Minute * 30), time.Now().Add(time.Hour), time.Hour, false},
-		{"ARI in past, cert already expired", time.Now().Add(-time.Hour), time.Now().Add(-time.Minute * 30), time.Hour, true},
+		{
+			"ARI in future, cert valid",
+			time.Now().Add(time.Hour * 24),
+			time.Now().Add(time.Hour),
+			time.Hour,
+			false,
+		},
+		{
+			"ARI in past, cert valid",
+			time.Now().Add(time.Hour * 24),
+			time.Now().Add(-time.Hour),
+			time.Hour,
+			true,
+		},
+		{
+			"ARI in future, cert would expire",
+			time.Now().Add(time.Minute * 30),
+			time.Now().Add(time.Hour),
+			time.Hour,
+			false,
+		},
+		{
+			"ARI in past, cert already expired",
+			time.Now().Add(-time.Hour),
+			time.Now().Add(-time.Minute * 30),
+			time.Hour,
+			true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

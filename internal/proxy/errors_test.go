@@ -53,8 +53,12 @@ func Test_Rewriter_RewriteResponse_ReplacesErrorResponsesFromUpstream(t *testing
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 404, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 404, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 404)
@@ -86,8 +90,12 @@ func Test_Rewriter_RewriteResponse_StripsHopByHopHeadersFromReplacement(t *testi
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 502)
@@ -108,9 +116,15 @@ func Test_Rewriter_RewriteResponse_AppliesHeaderRulesToReplacement(t *testing.T)
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
-		Headers:       []Header{{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
+		Headers: []Header{
+			{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 502)
@@ -124,14 +138,20 @@ func Test_Rewriter_RewriteResponse_AppliesHeaderRulesToReplacement(t *testing.T)
 func Test_Rewriter_RewriteResponse_RequestsOriginalPathAndQueryByDefault(t *testing.T) {
 	var receivedPath, receivedQuery, receivedMethod, receivedHost string
 	errorUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		receivedPath, receivedQuery, receivedMethod, receivedHost = r.URL.Path, r.URL.RawQuery, r.Method, r.Header.Get("X-Forwarded-Host")
+		receivedPath, receivedQuery, receivedMethod, receivedHost = r.URL.Path, r.URL.RawQuery, r.Method, r.Header.Get(
+			"X-Forwarded-Host",
+		)
 		_, _ = w.Write([]byte("replacement"))
 	}))
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 404, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 404, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodPost, 404)
@@ -154,7 +174,9 @@ func Test_Rewriter_RewriteResponse_RequestsConfiguredPathAndQuery(t *testing.T) 
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams: []Upstream{{Host: "upstream:8080"}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
 		ErrorMappings: []ErrorMapping{{
 			Status:   404,
 			Upstream: errorUpstream.Listener.Addr().String(),
@@ -179,8 +201,12 @@ func Test_Rewriter_RewriteResponse_DoesNothingForSuccessResponses(t *testing.T) 
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 200, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 200, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 200)
@@ -200,8 +226,12 @@ func Test_Rewriter_RewriteResponse_DoesNothingWithoutMapping(t *testing.T) {
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 404)
@@ -220,8 +250,12 @@ func Test_Rewriter_RewriteResponse_FallsBackWhenErrorUpstreamUnreachable(t *test
 	errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 404, Upstream: address}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 404, Upstream: address},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 404)
@@ -243,9 +277,15 @@ func Test_Rewriter_RewriteError_ServesFromErrorUpstream(t *testing.T) {
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
-		Headers:       []Header{{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
+		Headers: []Header{
+			{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd},
+		},
 	}
 	rewriter := newTestRewriter()
 
@@ -266,8 +306,12 @@ func Test_Rewriter_RewriteError_ServesFromErrorUpstream(t *testing.T) {
 
 func Test_Rewriter_RewriteError_FallsBackWithoutMapping(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "upstream:8080"}},
-		Headers:   []Header{{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		Headers: []Header{
+			{Name: "X-Via", Value: "Centauri", Operation: HeaderOpAdd},
+		},
 	}
 	rewriter := newTestRewriter()
 
@@ -291,8 +335,12 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 	errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: address}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: address},
+		},
 	}
 	rewriter := newTestRewriter()
 
@@ -309,8 +357,12 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 
 func Test_Rewriter_RewriteError_SkipsErrorUpstreamWhenClientCancelled(t *testing.T) {
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: "error:8080"}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: "error:8080"},
+		},
 	}
 
 	errorFetched := false
@@ -352,8 +404,12 @@ func Test_Rewriter_RewriteError_UsesErrorUpstreamForUpstreamTimeouts(t *testing.
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 
 	handler := newTestRewriter().RewriteError(
@@ -384,8 +440,12 @@ func Test_Rewriter_RewriteResponse_FollowsRedirectsOnSameUpstream(t *testing.T) 
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 502)
@@ -420,8 +480,12 @@ func Test_Rewriter_RewriteResponse_DoesNotFollowRedirectsToOtherHosts(t *testing
 	defer errorUpstream.Close()
 
 	route := &Route{
-		Upstreams:     []Upstream{{Host: "upstream:8080"}},
-		ErrorMappings: []ErrorMapping{{Status: 502, Upstream: errorUpstream.Listener.Addr().String()}},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		ErrorMappings: []ErrorMapping{
+			{Status: 502, Upstream: errorUpstream.Listener.Addr().String()},
+		},
 	}
 	rewriter := newTestRewriter()
 	response := newUpstreamResponse(t, route, http.MethodGet, 502)

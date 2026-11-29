@@ -40,10 +40,14 @@ func Test_FileSource_StartAppliesConfigFromFile(t *testing.T) {
 	source := NewFileSource(writeConfigFile(t, validFileConfig))
 
 	updates := make(chan []*proxy.Route, 1)
-	err := source.Start(t.Context(), func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
-		updates <- routes
-		return nil
-	}, make(chan error, 1))
+	err := source.Start(
+		t.Context(),
+		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
+			updates <- routes
+			return nil
+		},
+		make(chan error, 1),
+	)
 	require.NoError(t, err)
 	defer source.Stop(t.Context())
 
@@ -58,10 +62,14 @@ func Test_FileSource_ReloadRereadsTheFile(t *testing.T) {
 	source := NewFileSource(path)
 
 	updates := make(chan []*proxy.Route, 1)
-	err := source.Start(t.Context(), func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
-		updates <- routes
-		return nil
-	}, make(chan error, 1))
+	err := source.Start(
+		t.Context(),
+		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
+			updates <- routes
+			return nil
+		},
+		make(chan error, 1),
+	)
 	require.NoError(t, err)
 	defer source.Stop(t.Context())
 
@@ -119,9 +127,16 @@ func Test_FileSource_reportsErrorsFromRouteUpdater(t *testing.T) {
 	source := NewFileSource(writeConfigFile(t, validFileConfig))
 
 	errChan := make(chan error, 1)
-	require.NoError(t, source.Start(t.Context(), func(_ context.Context, _ []*proxy.Route, _ *proxy.Route) error {
-		return assert.AnError
-	}, errChan))
+	require.NoError(
+		t,
+		source.Start(
+			t.Context(),
+			func(_ context.Context, _ []*proxy.Route, _ *proxy.Route) error {
+				return assert.AnError
+			},
+			errChan,
+		),
+	)
 	defer source.Stop(t.Context())
 
 	select {

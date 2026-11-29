@@ -26,15 +26,21 @@ func NewRecorder() *Recorder {
 	r := &Recorder{
 		registry: prometheus.NewRegistry(),
 
-		helloCounter: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "centauri_tls_hello_total",
-			Help: "The total number of TLS client hellos processed",
-		}, []string{"known"}),
+		helloCounter: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "centauri_tls_hello_total",
+				Help: "The total number of TLS client hellos processed",
+			},
+			[]string{"known"},
+		),
 
-		responseCounter: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "centauri_response_total",
-			Help: "The total number of HTTP responses sent to clients",
-		}, []string{"route", "status"}),
+		responseCounter: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "centauri_response_total",
+				Help: "The total number of HTTP responses sent to clients",
+			},
+			[]string{"route", "status"},
+		),
 
 		blockedUpstream: prometheus.NewCounterVec(
 			prometheus.CounterOpts{
@@ -78,16 +84,15 @@ func (r *Recorder) registerMetrics() {
 
 // Handler returns a HTTP handler that will provide prometheus metrics.
 func (r *Recorder) Handler() http.Handler {
-	return promhttp.InstrumentMetricHandler(
-		r.registry,
-		promhttp.HandlerFor(r.registry, promhttp.HandlerOpts{}),
-	)
+	return promhttp.InstrumentMetricHandler(r.registry, promhttp.HandlerFor(r.registry, promhttp.HandlerOpts{}))
 }
 
 // TrackBadGateway wraps the ErrorHandler field of httputil.ReverseProxy,
 // recording a response with an implied 502 status code. Requests cancelled by the client aren't
 // recorded, as no response reaches it.
-func (r *Recorder) TrackBadGateway(fn func(http.ResponseWriter, *http.Request, error)) func(http.ResponseWriter, *http.Request, error) {
+func (r *Recorder) TrackBadGateway(
+	fn func(http.ResponseWriter, *http.Request, error),
+) func(http.ResponseWriter, *http.Request, error) {
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if route := proxy.DecisionFromContext(req.Context()).Route(); route != nil && !proxy.ClientCancelled(req) {
 			r.responseCounter.With(prometheus.Labels{
@@ -122,7 +127,9 @@ func (r *Recorder) TrackBlockedUpstream(reason proxy.BlockReason) {
 
 // TrackHello wraps the GetCertificate field of tls.Config, recording whether
 // or not a certificate was returned.
-func (r *Recorder) TrackHello(fn func(*tls.ClientHelloInfo) (*tls.Certificate, error)) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+func (r *Recorder) TrackHello(
+	fn func(*tls.ClientHelloInfo) (*tls.Certificate, error),
+) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		cert, err := fn(hello)
 

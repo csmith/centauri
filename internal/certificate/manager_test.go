@@ -61,7 +61,12 @@ type fakeSupplier struct {
 	err             error
 }
 
-func (f *fakeSupplier) GetCertificate(_ context.Context, subject string, altNames []string, shouldStaple bool) (*Details, error) {
+func (f *fakeSupplier) GetCertificate(
+	_ context.Context,
+	subject string,
+	altNames []string,
+	shouldStaple bool,
+) (*Details, error) {
 	f.subject = subject
 	f.altNames = altNames
 	f.shouldStaple = shouldStaple
@@ -126,12 +131,7 @@ func Test_Manager_GetCertificate_retrievesFromStoreIfValid(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -144,7 +144,9 @@ func Test_Manager_GetCertificate_retrievesFromStoreIfValid(t *testing.T) {
 
 func Test_Manager_GetCertificate_doesNotObtainCertificateIfStoreErrors(t *testing.T) {
 	store := &fakeStore{getErr: errors.New("store unavailable")}
-	supplier := &fakeSupplier{certificate: &Details{Certificate: certPem, PrivateKey: keyPem}}
+	supplier := &fakeSupplier{
+		certificate: &Details{Certificate: certPem, PrivateKey: keyPem},
+	}
 
 	_, err := NewManager(
 		store,
@@ -170,12 +172,7 @@ func Test_Manager_GetCertificate_updatesStapleIfTooOld(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -202,12 +199,7 @@ func Test_Manager_GetCertificate_ignoresStapleIfCertDoesntRequire(t *testing.T) 
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -232,12 +224,7 @@ func Test_Manager_GetCertificate_returnsErrorIfStaplingFails(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{err: fmt.Errorf("oops")}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
@@ -256,12 +243,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingAfterStaplingFails(t *testi
 	store := &fakeStore{certificate: cert, err: fmt.Errorf("oops")}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
@@ -280,12 +262,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfMissing(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -312,12 +289,7 @@ func Test_Manager_GetCertificate_updatesARIWhenObtaining(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -337,12 +309,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfValidityTooShort(t *testing
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -368,12 +335,7 @@ func Test_Manager_GetCertificate_updatesARIIfStale(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -395,12 +357,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -416,12 +373,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSupplierFails(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{err: fmt.Errorf("oops")}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
@@ -440,12 +392,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingNewCertFails(t *testing.T) 
 	store := &fakeStore{err: fmt.Errorf("oops")}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.Error(t, err)
@@ -466,7 +413,10 @@ func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) 
 
 	manager := NewManager(
 		store,
-		map[string]Supplier{"test": supplier, "other": &fakeSupplier{}},
+		map[string]Supplier{
+			"test":  supplier,
+			"other": &fakeSupplier{},
+		},
 		[]string{"other"},
 		true,
 	)
@@ -485,7 +435,10 @@ func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) 
 func Test_Manager_GetCertificate_errorsIfPreferredSupplierNotFound(t *testing.T) {
 	manager := NewManager(
 		&fakeStore{},
-		map[string]Supplier{"test": &fakeSupplier{}, "other": &fakeSupplier{}},
+		map[string]Supplier{
+			"test":  &fakeSupplier{},
+			"other": &fakeSupplier{},
+		},
 		[]string{"other"},
 		true,
 	)
@@ -497,7 +450,10 @@ func Test_Manager_GetCertificate_errorsIfPreferredSupplierNotFound(t *testing.T)
 func Test_Manager_GetCertificate_errorsIfNoSuppliersFound(t *testing.T) {
 	manager := NewManager(
 		&fakeStore{},
-		map[string]Supplier{"test": &fakeSupplier{}, "other": &fakeSupplier{}},
+		map[string]Supplier{
+			"test":  &fakeSupplier{},
+			"other": &fakeSupplier{},
+		},
 		[]string{"one", "two", "three"},
 		true,
 	)
@@ -520,8 +476,11 @@ func Test_Manager_GetCertificate_usesSupplierPreferenceIfPreferredSupplierNotSpe
 	supplier := &fakeSupplier{certificate: cert}
 
 	manager := &Manager{
-		store:              store,
-		suppliers:          map[string]Supplier{"test": supplier, "other": &fakeSupplier{}},
+		store: store,
+		suppliers: map[string]Supplier{
+			"test":  supplier,
+			"other": &fakeSupplier{},
+		},
 		supplierPreference: []string{"missing", "rubbish", "test", "other"},
 	}
 
@@ -549,12 +508,7 @@ func Test_Manager_GetCertificate_acquiresLockWhenGettingCert(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -574,12 +528,7 @@ func Test_Manager_GetCertificate_releasesLockOnCompletion(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -601,12 +550,7 @@ func Test_Manager_GetCertificate_holdsLockWhenSaving(t *testing.T) {
 	store := &fakeStore{}
 	supplier := &fakeSupplier{certificate: cert}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetCertificate(t.Context(), "", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -626,12 +570,7 @@ func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenValid(t *testing.
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -653,12 +592,7 @@ func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenExpiringSoon(t *t
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -680,12 +614,7 @@ func Test_Manager_GetExistingCertificate_retrievesFromStoreWhenNeedsStapleSoon(t
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -707,12 +636,7 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenExpired(t *testing.T) {
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -732,12 +656,7 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenNotStapled(t *testing.T) 
 	store := &fakeStore{certificate: cert}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -748,12 +667,7 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenNoCertificateExists(t *te
 	store := &fakeStore{certificate: nil}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	c, err := manager.GetExistingCertificate("", "example.com", []string{"example.net"})
 	require.NoError(t, err)
@@ -764,12 +678,7 @@ func Test_Manager_GetExistingCertificate_errorsWhenSupplierInvalid(t *testing.T)
 	store := &fakeStore{certificate: nil}
 	supplier := &fakeSupplier{}
 
-	manager := NewManager(
-		store,
-		map[string]Supplier{"test": supplier},
-		[]string{"test"},
-		true,
-	)
+	manager := NewManager(store, map[string]Supplier{"test": supplier}, []string{"test"}, true)
 
 	_, err := manager.GetExistingCertificate("blah", "example.com", []string{"example.net"})
 	require.Error(t, err)
@@ -780,7 +689,9 @@ func Test_Manager_GetExistingCertificate_errorsWhenStoreErrors(t *testing.T) {
 
 	_, err := NewManager(
 		store,
-		map[string]Supplier{"test": &fakeSupplier{}},
+		map[string]Supplier{
+			"test": &fakeSupplier{},
+		},
 		[]string{"test"},
 		true,
 	).GetExistingCertificate("", "example.com", []string{"example.net"})

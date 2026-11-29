@@ -128,7 +128,11 @@ func (r *RedisStore) SaveCertificate(certificate *Details) error {
 	if len(pruneArgs) > 0 {
 		pipe.Eval(ctx, pruneCertificatesScript, []string{r.certificatesKey()}, pruneArgs...)
 	}
-	pipe.HSet(ctx, r.certificatesKey(), certificateKey(certificate.Provider, certificate.Subject, certificate.AltNames), b)
+	pipe.HSet(ctx,
+		r.certificatesKey(),
+		certificateKey(certificate.Provider, certificate.Subject, certificate.AltNames),
+		b,
+	)
 	_, err = pipe.Exec(ctx)
 	return err
 }
@@ -321,7 +325,11 @@ func (l *redisLock) refresh(token string, stop <-chan struct{}) {
 				case <-stop:
 					return
 				default:
-					slog.Warn("Certificate lock could not be refreshed; it may have expired", "error", err, "lock", l.key)
+					slog.Warn(
+						"Certificate lock could not be refreshed; it may have expired",
+						"error", err,
+						"lock", l.key,
+					)
 				}
 			}
 		}

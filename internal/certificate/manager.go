@@ -47,7 +47,12 @@ func NewManager(store Store, suppliers map[string]Supplier, supplierPreference [
 
 // GetCertificate returns a certificate for the given subject and alternate names. This may take some time if a new
 // certificate needs to be obtained, or the OCSP staple needs to be updated.
-func (m *Manager) GetCertificate(ctx context.Context, preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error) {
+func (m *Manager) GetCertificate(
+	ctx context.Context,
+	preferredSupplier string,
+	subject string,
+	altNames []string,
+) (*tls.Certificate, error) {
 	supplier, supplierName, err := m.supplier(preferredSupplier)
 	if err != nil {
 		return nil, err
@@ -130,7 +135,13 @@ func (m *Manager) supplier(preferred string) (Supplier, string, error) {
 }
 
 // obtain gets a new certificate and saves it to the store.
-func (m *Manager) obtain(ctx context.Context, supplier Supplier, supplierName string, subject string, altNames []string) (*tls.Certificate, error) {
+func (m *Manager) obtain(
+	ctx context.Context,
+	supplier Supplier,
+	supplierName string,
+	subject string,
+	altNames []string,
+) (*tls.Certificate, error) {
 	cert, err := supplier.GetCertificate(ctx, subject, altNames, m.shouldStaple)
 	if err != nil {
 		return nil, fmt.Errorf("failed to obtain certificate for %s: %w", subject, err)
@@ -170,7 +181,12 @@ func (m *Manager) updateRenewalInfo(ctx context.Context, supplier Supplier, cert
 
 	if save {
 		if err := m.store.SaveCertificate(cert); err != nil {
-			slog.Error("Failed to save certificate after ARI update", "error", err, "domain", cert.Subject, "altNames", cert.AltNames)
+			slog.Error(
+				"Failed to save certificate after ARI update",
+				"error", err,
+				"domain", cert.Subject,
+				"altNames", cert.AltNames,
+			)
 		}
 	}
 }

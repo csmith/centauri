@@ -111,7 +111,11 @@ type AllowlistDialer struct {
 // It satisfies the signature of http.Transport.DialContext.
 func (d *AllowlistDialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	if !DecisionFromContext(ctx).allowsDial(addr) {
-		slog.Error("Blocked connection to an address that is not a configured upstream", "network", network, "address", addr)
+		slog.Error(
+			"Blocked connection to an address that is not a configured upstream",
+			"network", network,
+			"address", addr,
+		)
 		if d.OnBlock != nil {
 			d.OnBlock()
 		}

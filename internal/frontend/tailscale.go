@@ -45,13 +45,23 @@ func (t *tailscaleFrontend) Serve(ctx *Context) error {
 	ctx.Rewriter.AddDecorator(&tailscaleHeaderDecorator{localClient: lc})
 
 	if t.options.Mode == "http" {
-		slog.Info("Starting tailscale server", "hostname", t.options.Hostname, "protocol", "http", "frontend", "tailscale")
+		slog.Info(
+			"Starting tailscale server",
+			"hostname", t.options.Hostname,
+			"protocol", "http",
+			"frontend", "tailscale",
+		)
 
 		if err := t.startHttpServer(ctx, ctx.createProxy()); err != nil {
 			return err
 		}
 	} else {
-		slog.Info("Starting tailscale server", "hostname", t.options.Hostname, "protocol", "https", "frontend", "tailscale")
+		slog.Info(
+			"Starting tailscale server",
+			"hostname", t.options.Hostname,
+			"protocol", "https",
+			"frontend", "tailscale",
+		)
 
 		if err := t.startHttpServer(ctx, ctx.createRedirector()); err != nil {
 			return err
@@ -108,7 +118,11 @@ type tailscaleHeaderDecorator struct {
 func (t *tailscaleHeaderDecorator) Decorate(_, out *http.Request) {
 	res, err := t.localClient.WhoIs(out.Context(), out.RemoteAddr)
 	if err != nil {
-		slog.Warn("Unable to get tailscale client info; not passing headers to upstream", "error", err, "frontend", "tailscale")
+		slog.Warn(
+			"Unable to get tailscale client info; not passing headers to upstream",
+			"error", err,
+			"frontend", "tailscale",
+		)
 		return
 	}
 

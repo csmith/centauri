@@ -43,8 +43,10 @@ func Test_Context_CreateProxy_proxiesToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: upstream.Listener.Addr().String()}},
+		Domains: []string{"example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: upstream.Listener.Addr().String()},
+		},
 	})
 
 	proxyServer := httptest.NewServer(ctx.createProxy())
@@ -66,8 +68,10 @@ func Test_Context_CreateProxy_proxiesToUpstream(t *testing.T) {
 
 func Test_Context_CreateProxy_returnsBadGatewayWhenUpstreamUnreachable(t *testing.T) {
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: "127.0.0.1:1"}},
+		Domains: []string{"example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: "127.0.0.1:1"},
+		},
 	})
 
 	proxyServer := httptest.NewServer(ctx.createProxy())
@@ -95,8 +99,10 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamWhenUpstreamUnreachable
 	defer errorUpstream.Close()
 
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: "127.0.0.1:1"}},
+		Domains: []string{"example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: "127.0.0.1:1"},
+		},
 		ErrorMappings: []proxy.ErrorMapping{
 			{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()},
 		},
@@ -133,8 +139,10 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamForUpstreamErrorStatuse
 	defer errorUpstream.Close()
 
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: upstream.Listener.Addr().String()}},
+		Domains: []string{"example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: upstream.Listener.Addr().String()},
+		},
 		ErrorMappings: []proxy.ErrorMapping{
 			{Status: http.StatusNotFound, Upstream: errorUpstream.Listener.Addr().String()},
 		},
@@ -163,8 +171,10 @@ func Test_Context_CreateProxy_fallsBackToDefaultPageWhenErrorUpstreamUnreachable
 	errorUpstream.Close()
 
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: "127.0.0.1:1"}},
+		Domains: []string{"example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: "127.0.0.1:1"},
+		},
 		ErrorMappings: []proxy.ErrorMapping{
 			{Status: http.StatusBadGateway, Upstream: address},
 		},
@@ -212,8 +222,10 @@ func Test_Context_CreateProxy_ignoresRequestsCancelledByClient(t *testing.T) {
 	ctx := newTestContext(
 		t,
 		&proxy.Route{
-			Domains:   []string{"example.com"},
-			Upstreams: []proxy.Upstream{{Host: upstream.Listener.Addr().String()}},
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: upstream.Listener.Addr().String()},
+			},
 			ErrorMappings: []proxy.ErrorMapping{
 				{Status: http.StatusBadGateway, Upstream: errorUpstream.Listener.Addr().String()},
 			},
@@ -244,7 +256,8 @@ func Test_Context_CreateProxy_ignoresRequestsCancelledByClient(t *testing.T) {
 	proxyServer.Close()
 
 	scrape := httptest.NewRecorder()
-	ctx.Recorder.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	ctx.Recorder.Handler().
+		ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	assert.NotContains(t, scrape.Body.String(), "centauri_response_total{")
 	assert.Zero(t, errorFetches.Load())
 }
@@ -261,16 +274,24 @@ func newUpgradingProxy(t *testing.T, protocol string) (*httptest.Server, <-chan 
 			return
 		}
 		defer conn.Close()
-		_, _ = fmt.Fprintf(buf, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n", protocol)
+		_, _ = fmt.Fprintf(
+			buf,
+			"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n",
+			protocol,
+		)
 		_ = buf.Flush()
 		_, _ = io.Copy(conn, buf)
 	}))
 	t.Cleanup(upstream.Close)
 
-	proxyServer := httptest.NewServer(newTestContext(t, &proxy.Route{
-		Domains:   []string{"example.com"},
-		Upstreams: []proxy.Upstream{{Host: upstream.Listener.Addr().String()}},
-	}).createProxy())
+	proxyServer := httptest.NewServer(
+		newTestContext(t, &proxy.Route{
+			Domains: []string{"example.com"},
+			Upstreams: []proxy.Upstream{
+				{Host: upstream.Listener.Addr().String()},
+			},
+		}).createProxy(),
+	)
 	t.Cleanup(proxyServer.Close)
 	return proxyServer, headers
 }
@@ -334,8 +355,10 @@ func Test_Context_CreateProxy_tunnelsWebSocketUpgrades(t *testing.T) {
 
 func Test_Context_CreateProxy_redirectsSecondaryDomainsToPrimary(t *testing.T) {
 	ctx := newTestContext(t, &proxy.Route{
-		Domains:           []string{"example.com", "www.example.com"},
-		Upstreams:         []proxy.Upstream{{Host: "127.0.0.1:1"}},
+		Domains: []string{"example.com", "www.example.com"},
+		Upstreams: []proxy.Upstream{
+			{Host: "127.0.0.1:1"},
+		},
 		RedirectToPrimary: true,
 	})
 
@@ -457,11 +480,7 @@ func Test_Server_closesIdleConnections(t *testing.T) {
 
 func Test_Server_reportsServeErrors(t *testing.T) {
 	errChan := make(chan error, 1)
-	server := NewServer(
-		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
-		errChan,
-		0,
-	)
+	server := NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), errChan, 0)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)

@@ -18,7 +18,12 @@ type fakeCertManager struct {
 	altNames     []string
 }
 
-func (f *fakeCertManager) GetCertificate(_ context.Context, preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error) {
+func (f *fakeCertManager) GetCertificate(
+	_ context.Context,
+	preferredSupplier string,
+	subject string,
+	altNames []string,
+) (*tls.Certificate, error) {
 	f.supplier = preferredSupplier
 	f.subject = subject
 	f.altNames = altNames
@@ -44,7 +49,10 @@ func Test_WildcardResolver_GetCertificate_passesRequestThroughIfNoDomainsConfigu
 		err:         fmt.Errorf("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, nil)
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{"foo.example.com", "bar.example.com"})
+	cert, err := resolver.GetCertificate(t.Context(), "supplier", "example.com", []string{
+		"foo.example.com",
+		"bar.example.com",
+	})
 
 	assert.Equal(t, upstream.certificate, cert)
 	assert.Equal(t, upstream.err, err)
@@ -74,7 +82,9 @@ func Test_WildcardResolver_GetCertificate_doesNotModifySubdomains(t *testing.T) 
 		err:         fmt.Errorf("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, []string{"example.com", ".example.org"})
-	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.bar.example.com", []string{"foo.bar.example.org"})
+	cert, err := resolver.GetCertificate(t.Context(), "supplier", "foo.bar.example.com", []string{
+		"foo.bar.example.org",
+	})
 
 	assert.Equal(t, upstream.certificate, cert)
 	assert.Equal(t, upstream.err, err)
@@ -119,7 +129,10 @@ func Test_WildcardResolver_GetExistingCertificate_passesRequestThroughIfNoDomain
 		err:          fmt.Errorf("an upstream error, oh my"),
 	}
 	resolver := NewWildcardResolver(upstream, nil)
-	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{"foo.example.com", "bar.example.com"})
+	cert, err := resolver.GetExistingCertificate("supplier", "example.com", []string{
+		"foo.example.com",
+		"bar.example.com",
+	})
 
 	assert.Equal(t, upstream.existingCert, cert)
 	assert.Equal(t, upstream.err, err)

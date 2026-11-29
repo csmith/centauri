@@ -35,7 +35,10 @@ import (
 // registrar is the surface we use to interact with lego's account registration API.
 type registrar interface {
 	Register(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error)
-	RegisterWithExternalAccountBinding(ctx context.Context, options registration.RegisterEABOptions) (*acme.ExtendedAccount, error)
+	RegisterWithExternalAccountBinding(
+		ctx context.Context,
+		options registration.RegisterEABOptions,
+	) (*acme.ExtendedAccount, error)
 	UpdateRegistration(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error)
 }
 
@@ -160,23 +163,25 @@ func (s *LegoSupplier) Connect(ctx context.Context) error {
 		dns01.DisableRecursiveNSsPropagationRequirement(),
 		dns01.CondOptions(
 			s.config.DisablePropagationCheck,
-			dns01.WrapPreCheck(func(ctx context.Context, domain, fqdn, value string, check dns01.PreCheckFunc) (bool, error) {
-				slog.Info(
-					"Propagation check disabled, not checking DNS at all",
-					"domain",
-					domain,
-					"wait",
-					s.config.PropagationDelay,
-				)
+			dns01.WrapPreCheck(
+				func(ctx context.Context, domain, fqdn, value string, check dns01.PreCheckFunc) (bool, error) {
+					slog.Info(
+						"Propagation check disabled, not checking DNS at all",
+						"domain",
+						domain,
+						"wait",
+						s.config.PropagationDelay,
+					)
 
-				select {
-				case <-time.After(s.config.PropagationDelay):
-				case <-ctx.Done():
-					return false, ctx.Err()
-				}
+					select {
+					case <-time.After(s.config.PropagationDelay):
+					case <-ctx.Done():
+						return false, ctx.Err()
+					}
 
-				return true, nil
-			}),
+					return true, nil
+				},
+			),
 		),
 	); err != nil {
 		return err
@@ -193,13 +198,24 @@ func (s *LegoSupplier) Connect(ctx context.Context) error {
 }
 
 // GetCertificate obtains a new certificate for the given names, and immediately requests a new OCSP staple.
-func (s *LegoSupplier) GetCertificate(ctx context.Context, subject string, altNames []string, shouldStaple bool) (*Details, error) {
+func (s *LegoSupplier) GetCertificate(
+	ctx context.Context,
+	subject string,
+	altNames []string,
+	shouldStaple bool,
+) (*Details, error) {
 	c, err := s.currentCertifier()
 	if err != nil {
 		return nil, err
 	}
 
-	slog.Info("Starting ACME process to obtain certificate", "domain", subject, "altNames", altNames, "timeout", s.timeout, "limited", s.obtainLimiter.Tokens() < 1)
+	slog.Info(
+		"Starting ACME process to obtain certificate",
+		"domain", subject,
+		"altNames", altNames,
+		"timeout", s.timeout,
+		"limited", s.obtainLimiter.Tokens() < 1,
+	)
 
 	if err := s.obtainLimiter.Wait(ctx); err != nil {
 		return nil, err
@@ -323,7 +339,14 @@ func (s *LegoSupplier) UpdateRenewalInfo(ctx context.Context, cert *Details) err
 	cert.AriNextUpdate = time.Now().Add(response.RetryAfter)
 	cert.AriExplanation = response.ExplanationURL
 
-	slog.Info("Updated renewal information", "domain", cert.Subject, "altNames", cert.AltNames, "nextUpdate", cert.AriNextUpdate, "renewalTime", cert.AriRenewalTime, "explanation", response.ExplanationURL)
+	slog.Info(
+		"Updated renewal information",
+		"domain", cert.Subject,
+		"altNames", cert.AltNames,
+		"nextUpdate", cert.AriNextUpdate,
+		"renewalTime", cert.AriRenewalTime,
+		"explanation", response.ExplanationURL,
+	)
 	return nil
 }
 
@@ -352,7 +375,12 @@ func (s *LegoSupplier) connectWithBackoff(ctx context.Context, attempted chan<- 
 			return nil
 		}
 
-		slog.Warn("Unable to connect to ACME server, will retry", "directory", s.config.DirUrl, "error", err, "delay", delay)
+		slog.Warn(
+			"Unable to connect to ACME server, will retry",
+			"directory", s.config.DirUrl,
+			"error", err,
+			"delay", delay,
+		)
 
 		select {
 		case <-time.After(delay):
@@ -497,7 +525,11 @@ func (a *acmeUser) registerAndSave(ctx context.Context, registrar registrar, pat
 		)
 	} else {
 		if a.eabHmac != "" || a.eabKid != "" {
-			slog.Warn("Incomplete external account binding configuration. Proceeding without EAB.", "hmac_present", a.eabHmac != "", "kid_present", a.eabKid != "")
+			slog.Warn(
+				"Incomplete external account binding configuration. Proceeding without EAB.",
+				"hmac_present", a.eabHmac != "",
+				"kid_present", a.eabKid != "",
+			)
 		}
 		slog.Info("Registering user", "email", a.email, "eab", "disabled")
 		account, err = registrar.Register(ctx, registration.RegisterOptions{TermsOfServiceAgreed: true})

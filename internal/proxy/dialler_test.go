@@ -25,7 +25,11 @@ func Test_AllowlistDialer_connectsToUpstreamOfRouteInContext(t *testing.T) {
 	dialer := &AllowlistDialer{OnBlock: func() { blocked = true }}
 
 	conn, err := dialer.DialContext(
-		routedContext(t.Context(), &Route{Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}),
+		routedContext(t.Context(), &Route{
+			Upstreams: []Upstream{
+				{Host: server.Listener.Addr().String()},
+			},
+		}),
 		"tcp",
 		server.Listener.Addr().String(),
 	)
@@ -47,10 +51,16 @@ func Test_AllowlistDialer_refusesAddressesNotInRoute(t *testing.T) {
 
 	blocked := 0
 	dialer := &AllowlistDialer{OnBlock: func() { blocked++ }}
-	client := &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext}}
+	client := &http.Client{
+		Transport: &http.Transport{DialContext: dialer.DialContext},
+	}
 
 	request, err := http.NewRequestWithContext(
-		routedContext(t.Context(), &Route{Upstreams: []Upstream{{Host: "upstream:8080"}}}),
+		routedContext(t.Context(), &Route{
+			Upstreams: []Upstream{
+				{Host: "upstream:8080"},
+			},
+		}),
 		http.MethodGet,
 		server.URL,
 		nil,
@@ -79,7 +89,14 @@ func Test_AllowlistDialer_allowsRoutedRequestAfterUpstreamRemovedByReload(t *tes
 		t,
 		manager.SetRoutes(
 			t.Context(),
-			[]*Route{{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}},
+			[]*Route{
+				{
+					Domains: []string{"example.com"},
+					Upstreams: []Upstream{
+						{Host: server.Listener.Addr().String()},
+					},
+				},
+			},
 			nil,
 		),
 	)
@@ -96,7 +113,14 @@ func Test_AllowlistDialer_allowsRoutedRequestAfterUpstreamRemovedByReload(t *tes
 		t,
 		manager.SetRoutes(
 			t.Context(),
-			[]*Route{{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: "other:8080"}}}},
+			[]*Route{
+				{
+					Domains: []string{"example.com"},
+					Upstreams: []Upstream{
+						{Host: "other:8080"},
+					},
+				},
+			},
 			nil,
 		),
 	)
@@ -108,7 +132,10 @@ func Test_AllowlistDialer_allowsRoutedRequestAfterUpstreamRemovedByReload(t *tes
 
 func Test_Decision_allowsDial(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "app:8080"}, {Host: "unchosen:8080"}},
+		Upstreams: []Upstream{
+			{Host: "app:8080"},
+			{Host: "unchosen:8080"},
+		},
 		ErrorMappings: []ErrorMapping{
 			{Status: 502, Upstream: "errors.internal:80"},
 			{Status: 404, Upstream: "[::1]:9000"},
@@ -146,7 +173,11 @@ func Test_Decision_allowsDial(t *testing.T) {
 }
 
 func Test_Decision_allowsDial_refusesIfNotProxying(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "app:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "app:8080"},
+		},
+	}
 	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect} {
 		decision := &Decision{outcome: outcome, route: route, upstream: route.Upstreams[0]}
 		assert.False(t, decision.allowsDial("app:8080"))
@@ -162,7 +193,11 @@ func Test_upstreamTransport_refusesUnsanitisedRequests(t *testing.T) {
 	var blocked []BlockReason
 	transport := newUpstreamTransport(func(reason BlockReason) { blocked = append(blocked, reason) })
 
-	route := &Route{Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: server.Listener.Addr().String()},
+		},
+	}
 	request, err := http.NewRequestWithContext(routedContext(t.Context(), route), http.MethodGet, server.URL, nil)
 	require.NoError(t, err)
 
@@ -182,7 +217,11 @@ func Test_upstreamTransport_sendsSanitisedRequestsToUpstream(t *testing.T) {
 
 	transport := newUpstreamTransport(nil)
 
-	route := &Route{Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: server.Listener.Addr().String()},
+		},
+	}
 	request, err := http.NewRequestWithContext(
 		withSanitised(routedContext(t.Context(), route)),
 		http.MethodGet,
@@ -213,7 +252,11 @@ func Test_upstreamTransport_refusesRequestsNotToRoutesUpstream(t *testing.T) {
 	var blocked []BlockReason
 	transport := newUpstreamTransport(func(reason BlockReason) { blocked = append(blocked, reason) })
 
-	route := &Route{Upstreams: []Upstream{{Host: "upstream:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+	}
 	for _, target := range []string{
 		"http://other:8080/",
 		"https://upstream:8080/",
@@ -237,14 +280,30 @@ func Test_upstreamTransport_refusesPooledConnectionsToOtherRoutesUpstreams(t *te
 	transport := newUpstreamTransport(func(reason BlockReason) { blocked = append(blocked, reason) })
 
 	response, err := transport.RoundTrip(
-		sanitisedRequest(t, &Route{Upstreams: []Upstream{{Host: server.Listener.Addr().String()}}}, server.URL),
+		sanitisedRequest(
+			t,
+			&Route{
+				Upstreams: []Upstream{
+					{Host: server.Listener.Addr().String()},
+				},
+			},
+			server.URL,
+		),
 	)
 	require.NoError(t, err)
 	_, _ = io.Copy(io.Discard, response.Body)
 	_ = response.Body.Close()
 
 	response, err = transport.RoundTrip(
-		sanitisedRequest(t, &Route{Upstreams: []Upstream{{Host: "other.invalid:80"}}}, server.URL),
+		sanitisedRequest(
+			t,
+			&Route{
+				Upstreams: []Upstream{
+					{Host: "other.invalid:80"},
+				},
+			},
+			server.URL,
+		),
 	)
 	if response != nil {
 		_ = response.Body.Close()

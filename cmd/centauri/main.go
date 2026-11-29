@@ -33,48 +33,112 @@ const certCheckInterval = 12 * time.Hour
 var (
 	selectedFrontend     = flag.String("frontend", "tcp", "Frontend to listen on")
 	selectedConfigSource = flag.String("config-source", "file", "Config source to use")
-	trustedDownstreams   = flag.String("trusted-downstreams", "", "Comma-separated list of CIDR ranges to trust X-Forwarded-For headers from")
-	idleTimeout          = flag.Duration("idle-timeout", 90*time.Second, "Idle connection timeout. Set to 0 to disable.")
-	metricsPort          = flag.Int("metrics-port", 0, "Port to expose metrics endpoint on. Disabled by default.")
-	debugCpuProfile      = flag.String("debug-cpu-profile", "", "File to write cpu profiling information to. Disabled by default.")
-	validate             = flag.Bool("validate", false, "Validate config file and exit")
+	trustedDownstreams   = flag.String(
+		"trusted-downstreams",
+		"",
+		"Comma-separated list of CIDR ranges to trust X-Forwarded-For headers from",
+	)
+	idleTimeout     = flag.Duration("idle-timeout", 90*time.Second, "Idle connection timeout. Set to 0 to disable.")
+	metricsPort     = flag.Int("metrics-port", 0, "Port to expose metrics endpoint on. Disabled by default.")
+	debugCpuProfile = flag.String(
+		"debug-cpu-profile",
+		"",
+		"File to write cpu profiling information to. Disabled by default.",
+	)
+	validate = flag.Bool("validate", false, "Validate config file and exit")
 
 	configPath           = flag.String("config", "centauri.conf", "Path to config")
 	configNetworkAddr    = flag.String("config-network-address", "", "Address to connect to for network config source")
 	userDataPath         = flag.String("user-data", "user.pem", "Path to user data")
 	certificateStoreType = flag.String("certificate-store-type", "json", "Type of certificate store to use")
-	certificateStorePath = flag.String("certificate-store", "certs.json", "Path to certificate store, when using the json certificate store")
-	certificateProv      = flag.String("certificate-providers", "lego selfsigned", "Space separated list of certificate providers to use by default in order of preference")
-	wildcardDomains      = flag.String("wildcard-domains", "", "Space separated list of wildcard domains")
-	useStaples           = flag.Bool("ocsp-stapling", false, "Enable OCSP response stapling")
+	certificateStorePath = flag.String(
+		"certificate-store",
+		"certs.json",
+		"Path to certificate store, when using the json certificate store",
+	)
+	certificateProv = flag.String(
+		"certificate-providers",
+		"lego selfsigned",
+		"Space separated list of certificate providers to use by default in order of preference",
+	)
+	wildcardDomains = flag.String("wildcard-domains", "", "Space separated list of wildcard domains")
+	useStaples      = flag.Bool("ocsp-stapling", false, "Enable OCSP response stapling")
 
 	httpPort  = flag.Int("http-port", 8080, "Port to listen on for plain HTTP requests for the TCP frontend")
 	httpsPort = flag.Int("https-port", 8443, "Port to listen on for HTTPS requests for the TCP frontend")
 
 	tailscaleHostname = flag.String("tailscale-hostname", "centauri", "Hostname to use for the tailscale frontend")
 	tailscaleKey      = flag.String("tailscale-key", "", "Auth key to use when connecting to tailscale")
-	tailscaleMode     = flag.String("tailscale-mode", "http", "Whether to serve plain http on tailscale networks, or https with a redirect from http")
-	tailscaleDir      = flag.String("tailscale-dir", "", "Directory to use to persist tailscale state")
+	tailscaleMode     = flag.String(
+		"tailscale-mode",
+		"http",
+		"Whether to serve plain http on tailscale networks, or https with a redirect from http",
+	)
+	tailscaleDir = flag.String("tailscale-dir", "", "Directory to use to persist tailscale state")
 
-	redisAddress   = flag.String("redis-address", "localhost:6379", "Address of the Redis server, when using the redis certificate store")
-	redisUsername  = flag.String("redis-username", "", "Username for the Redis server, when using the redis certificate store")
-	redisPassword  = flag.String("redis-password", "", "Password for the Redis server, when using the redis certificate store")
+	redisAddress = flag.String(
+		"redis-address",
+		"localhost:6379",
+		"Address of the Redis server, when using the redis certificate store",
+	)
+	redisUsername = flag.String(
+		"redis-username",
+		"",
+		"Username for the Redis server, when using the redis certificate store",
+	)
+	redisPassword = flag.String(
+		"redis-password",
+		"",
+		"Password for the Redis server, when using the redis certificate store",
+	)
 	redisDB        = flag.Int("redis-db", 0, "Redis database number, when using the redis certificate store")
-	redisKeyPrefix = flag.String("redis-key-prefix", "centauri", "Prefix for keys, when using the redis certificate store")
-	redisUseTLS    = flag.Bool("redis-tls", false, "Use TLS when connecting to the Redis server")
+	redisKeyPrefix = flag.String(
+		"redis-key-prefix",
+		"centauri",
+		"Prefix for keys, when using the redis certificate store",
+	)
+	redisUseTLS = flag.Bool("redis-tls", false, "Use TLS when connecting to the Redis server")
 
 	dnsProviderName         = flag.String("dns-provider", "", "DNS provider to use for ACME DNS-01 challenges")
 	acmeEmail               = flag.String("acme-email", "", "Email address for ACME account")
 	acmeExternalAccountKid  = flag.String("acme-external-kid", "", "Key ID for ACME external account binding")
-	acmeExternalAccountHmac = flag.String("acme-external-hmac", "", "Base64-url-encoded HMAC for ACME external account binding")
-	acmeDirectory           = flag.String("acme-directory", lego.DirectoryURLLetsEncrypt, "ACME directory to use")
-	acmeProfile             = flag.String("acme-profile", "", "Profile to use when requesting a certificate")
-	acmeDisablePropagation  = flag.Bool("acme-disable-propagation-check", false, "Prevents the ACME client from checking that DNS propagation was successful")
-	acmePropagationDelay    = flag.Duration("acme-propagation-delay", 10*time.Second, "Length of time to wait for propagation if ACME_DISABLE_PROPAGATION_CHECK is enabled")
-	acmeResolvers           = flag.String("acme-resolvers", "", "Comma separated list of nameservers to use for DNS checks. Each should be specified as a host:port pair")
-	acmeOverallLimit        = flag.Int("acme-overall-request-limit", 18, "Maximum number of requests to send to the ACME server per second")
-	acmeObtainInterval      = flag.Duration("acme-obtain-interval", 0, "Minimum duration between certificate issuance requests. Set to 0 to disable.")
-	acmeOverallTimeout      = flag.Duration("acme-overall-timeout", 10*time.Minute, "Maximum time to spend on ACME operations")
+	acmeExternalAccountHmac = flag.String(
+		"acme-external-hmac",
+		"",
+		"Base64-url-encoded HMAC for ACME external account binding",
+	)
+	acmeDirectory          = flag.String("acme-directory", lego.DirectoryURLLetsEncrypt, "ACME directory to use")
+	acmeProfile            = flag.String("acme-profile", "", "Profile to use when requesting a certificate")
+	acmeDisablePropagation = flag.Bool(
+		"acme-disable-propagation-check",
+		false,
+		"Prevents the ACME client from checking that DNS propagation was successful",
+	)
+	acmePropagationDelay = flag.Duration(
+		"acme-propagation-delay",
+		10*time.Second,
+		"Length of time to wait for propagation if ACME_DISABLE_PROPAGATION_CHECK is enabled",
+	)
+	acmeResolvers = flag.String(
+		"acme-resolvers",
+		"",
+		"Comma separated list of nameservers to use for DNS checks. Each should be specified as a host:port pair",
+	)
+	acmeOverallLimit = flag.Int(
+		"acme-overall-request-limit",
+		18,
+		"Maximum number of requests to send to the ACME server per second",
+	)
+	acmeObtainInterval = flag.Duration(
+		"acme-obtain-interval",
+		0,
+		"Minimum duration between certificate issuance requests. Set to 0 to disable.",
+	)
+	acmeOverallTimeout = flag.Duration(
+		"acme-overall-timeout",
+		10*time.Minute,
+		"Maximum time to spend on ACME operations",
+	)
 )
 
 func main() {
@@ -128,10 +192,7 @@ func run(args []string, signalChan <-chan os.Signal) error {
 	legoConnected := make(chan struct{})
 	if f.UsesCertificates() {
 		var err error
-		provider, err = certProvider(
-			ctx,
-			func() { close(legoConnected) },
-		)
+		provider, err = certProvider(ctx, func() { close(legoConnected) })
 		if err != nil {
 			return fmt.Errorf("error creating certificate providers: %v", err)
 		}
@@ -152,11 +213,7 @@ func run(args []string, signalChan <-chan os.Signal) error {
 
 	if f.UsesCertificates() {
 		go proxyManager.MonitorCertificates(context.Background(), certCheckInterval)
-		go checkCertificatesOnConnect(
-			ctx,
-			legoConnected,
-			proxyManager,
-		)
+		go checkCertificatesOnConnect(ctx, legoConnected, proxyManager)
 	}
 
 	if err := f.Serve(&frontend.Context{
@@ -211,10 +268,7 @@ func checkCertificatesOnConnect(ctx context.Context, connected <-chan struct{}, 
 }
 
 func initLogging() {
-	logger := slogflags.Logger(
-		slogflags.WithOldLogLevel(slog.LevelDebug),
-		slogflags.WithSetDefault(true),
-	)
+	logger := slogflags.Logger(slogflags.WithOldLogLevel(slog.LevelDebug), slogflags.WithSetDefault(true))
 	log.SetDefault(logger.With("component", "lego"))
 }
 

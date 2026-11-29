@@ -22,7 +22,11 @@ func routedTo(request *http.Request, route *Route) *http.Request {
 }
 
 func Test_Rewriter_RewriteRequest_SetsHostToUpstream(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("/foo/bar")
@@ -39,7 +43,11 @@ func Test_Rewriter_RewriteRequest_SetsHostToUpstream(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_AddsOriginalHostHeader(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("/foo/bar")
@@ -57,7 +65,11 @@ func Test_Rewriter_RewriteRequest_AddsOriginalHostHeader(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_SetsForwardedForHeader(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("/foo/bar")
@@ -75,7 +87,11 @@ func Test_Rewriter_RewriteRequest_SetsForwardedForHeader(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttps(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -93,7 +109,11 @@ func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttps(t *testing.T) 
 }
 
 func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttp(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("http://proxy/foo/bar")
@@ -110,7 +130,11 @@ func Test_Rewriter_RewriteRequest_SetsForwardedProtoHeaderIfHttp(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_ReplacesForwardedForHeader(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -129,7 +153,11 @@ func Test_Rewriter_RewriteRequest_ReplacesForwardedForHeader(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_ReplacesForwardedProtoHeader(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -148,7 +176,11 @@ func Test_Rewriter_RewriteRequest_ReplacesForwardedProtoHeader(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_RemovesBannedHeaders(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := NewRewriter(nil, nil)
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -189,7 +221,11 @@ func (tailscaleTestDecorator) Decorate(_, out *http.Request) {
 }
 
 func Test_Rewriter_RewriteRequest_DecoratorsCanSetBannedHeaders(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := NewRewriter(nil, nil)
 	rewriter.AddDecorator(tailscaleTestDecorator{})
 
@@ -204,7 +240,11 @@ func Test_Rewriter_RewriteRequest_DecoratorsCanSetBannedHeaders(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_MarksOnlyOutboundRequestAsSanitised(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	in := routedTo(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/", nil), route)
 	proxyRequest := &httputil.ProxyRequest{In: in, Out: in.Clone(in.Context())}
 
@@ -224,7 +264,11 @@ func Test_Rewriter_RewriteRequest_DoesNotMarkRequestWithoutDecision(t *testing.T
 }
 
 func Test_Rewriter_RewriteRequest_BlanksUserAgentIfUnset(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -241,7 +285,11 @@ func Test_Rewriter_RewriteRequest_BlanksUserAgentIfUnset(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_LeavesUserAgentIfSet(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("https://proxy/foo/bar")
@@ -260,7 +308,9 @@ func Test_Rewriter_RewriteRequest_LeavesUserAgentIfSet(t *testing.T) {
 
 func Test_Rewriter_RewriteResponse_AddsHeaders(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "hostname:8080"}},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
 		Headers: []Header{
 			{Name: "X-Test", Value: "test1", Operation: HeaderOpAdd},
 			{Name: "X-Test", Value: "test2", Operation: HeaderOpAdd},
@@ -286,7 +336,12 @@ func Test_Rewriter_RewriteResponse_AddsHeaders(t *testing.T) {
 }
 
 func Test_Rewriter_RewriteRequest_UsesUpstreamFromDecision(t *testing.T) {
-	route := &Route{Upstreams: []Upstream{{Host: "first:8080"}, {Host: "second:8080"}}}
+	route := &Route{
+		Upstreams: []Upstream{
+			{Host: "first:8080"},
+			{Host: "second:8080"},
+		},
+	}
 	rewriter := &Rewriter{}
 
 	u, _ := url.Parse("/foo/bar")
@@ -315,7 +370,12 @@ func Test_Rewriter_RewriteRequest_ClearsAbsoluteUrlWithoutDecision(t *testing.T)
 }
 
 func Test_Rewriter_RewriteRequest_ClearsAbsoluteUrlIfDecisionIsNotToProxy(t *testing.T) {
-	route := &Route{Domains: []string{"example.com"}, Upstreams: []Upstream{{Host: "hostname:8080"}}}
+	route := &Route{
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
+	}
 	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect} {
 		rewriter := &Rewriter{}
 
@@ -332,7 +392,9 @@ func Test_Rewriter_RewriteRequest_ClearsAbsoluteUrlIfDecisionIsNotToProxy(t *tes
 
 func Test_Rewriter_RewriteResponse_DeletesHeaders(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "hostname:8080"}},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
 		Headers: []Header{
 			{Name: "X-Test", Operation: HeaderOpDelete},
 		},
@@ -358,7 +420,9 @@ func Test_Rewriter_RewriteResponse_DeletesHeaders(t *testing.T) {
 
 func Test_Rewriter_RewriteResponse_ReplacesHeaders(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "hostname:8080"}},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
 		Headers: []Header{
 			{Name: "X-Test", Value: "test1", Operation: HeaderOpReplace},
 		},
@@ -384,7 +448,9 @@ func Test_Rewriter_RewriteResponse_ReplacesHeaders(t *testing.T) {
 
 func Test_Rewriter_RewriteResponse_DefaultsHeader_ifNotPresent(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "hostname:8080"}},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
 		Headers: []Header{
 			{Name: "X-Test", Value: "test1", Operation: HeaderOpDefault},
 		},
@@ -409,7 +475,9 @@ func Test_Rewriter_RewriteResponse_DefaultsHeader_ifNotPresent(t *testing.T) {
 
 func Test_Rewriter_RewriteResponse_DefaultsHeader_ifPresent(t *testing.T) {
 	route := &Route{
-		Upstreams: []Upstream{{Host: "hostname:8080"}},
+		Upstreams: []Upstream{
+			{Host: "hostname:8080"},
+		},
 		Headers: []Header{
 			{Name: "X-Test", Value: "test1", Operation: HeaderOpDefault},
 		},
@@ -458,11 +526,31 @@ func Test_ParseCIDRList(t *testing.T) {
 		input string
 		want  []string
 	}{
-		{"empty string", "", nil},
-		{"whitespace only", " , ,, ", nil},
-		{"single CIDR", "10.0.0.0/8", []string{"10.0.0.0/8"}},
-		{"multiple CIDRs", "10.0.0.0/8,192.168.0.0/16", []string{"10.0.0.0/8", "192.168.0.0/16"}},
-		{"multiple CIDRs with whitespace", " 10.0.0.0/8 , ::1/128 ", []string{"10.0.0.0/8", "::1/128"}},
+		{
+			"empty string",
+			"",
+			nil,
+		},
+		{
+			"whitespace only",
+			" , ,, ",
+			nil,
+		},
+		{
+			"single CIDR",
+			"10.0.0.0/8",
+			[]string{"10.0.0.0/8"},
+		},
+		{
+			"multiple CIDRs",
+			"10.0.0.0/8,192.168.0.0/16",
+			[]string{"10.0.0.0/8", "192.168.0.0/16"},
+		},
+		{
+			"multiple CIDRs with whitespace",
+			" 10.0.0.0/8 , ::1/128 ",
+			[]string{"10.0.0.0/8", "::1/128"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
