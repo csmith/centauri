@@ -52,7 +52,7 @@ func Test_Context_CreateProxy_proxiesToUpstream(t *testing.T) {
 	proxyServer := httptest.NewServer(ctx.createProxy())
 	defer proxyServer.Close()
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL+"/foo/bar", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/foo/bar", nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -77,7 +77,7 @@ func Test_Context_CreateProxy_returnsBadGatewayWhenUpstreamUnreachable(t *testin
 	proxyServer := httptest.NewServer(ctx.createProxy())
 	defer proxyServer.Close()
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL, nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL, nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -111,7 +111,7 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamWhenUpstreamUnreachable
 	proxyServer := httptest.NewServer(ctx.createProxy())
 	defer proxyServer.Close()
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL+"/widgets/3", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/widgets/3", nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -151,7 +151,7 @@ func Test_Context_CreateProxy_servesErrorPageFromUpstreamForUpstreamErrorStatuse
 	proxyServer := httptest.NewServer(ctx.createProxy())
 	defer proxyServer.Close()
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL+"/widgets/3", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/widgets/3", nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -183,7 +183,7 @@ func Test_Context_CreateProxy_fallsBackToDefaultPageWhenErrorUpstreamUnreachable
 	proxyServer := httptest.NewServer(ctx.createProxy())
 	defer proxyServer.Close()
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL, nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL, nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -371,7 +371,7 @@ func Test_Context_CreateProxy_redirectsSecondaryDomainsToPrimary(t *testing.T) {
 		},
 	}
 
-	request, err := http.NewRequest(http.MethodGet, proxyServer.URL+"/foo?a=b", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL+"/foo?a=b", nil)
 	require.NoError(t, err)
 	request.Host = "www.example.com"
 
@@ -395,7 +395,7 @@ func Test_Context_CreateRedirector_redirectsToHttps(t *testing.T) {
 		},
 	}
 
-	request, err := http.NewRequest(http.MethodGet, redirector.URL+"/foo?a=b", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, redirector.URL+"/foo?a=b", nil)
 	require.NoError(t, err)
 	request.Host = "example.com"
 
@@ -429,7 +429,7 @@ func Test_Server_servesRequestsAndStopsGracefully(t *testing.T) {
 		0,
 	)
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	go server.Start(listener)
 
@@ -482,7 +482,7 @@ func Test_Server_reportsServeErrors(t *testing.T) {
 	errChan := make(chan error, 1)
 	server := NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), errChan, 0)
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	// Closing the listener underneath the server causes Serve to fail
@@ -499,7 +499,7 @@ func Test_Server_reportsServeErrors(t *testing.T) {
 
 func Test_handleError(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com", nil)
 	require.NoError(t, err)
 
 	handleError(recorder, request, assert.AnError)

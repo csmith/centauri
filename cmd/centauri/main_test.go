@@ -63,7 +63,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 	upstream1 := startStaticServer(t)
 	upstream2 := startStaticServer(t)
 
-	configListener, err := net.Listen("tcp", "127.0.0.1:0")
+	configListener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer configListener.Close()
 
@@ -185,7 +185,7 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	req.Header.Set("X-Forwarded-Host", "original.example.com")
@@ -222,7 +222,7 @@ func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	req.Header.Set("X-Forwarded-Host", "malicious.example.com")
@@ -252,7 +252,7 @@ func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
 	req.Header.Set("X-Forwarded-For", "1.3.3.7")
 	req.Header.Set("X-Forwarded-Host", "example.net")
@@ -921,7 +921,7 @@ func Test_Run_RedirectsHttpToHttps(t *testing.T) {
 	assert.Equal(t, "https://example.com/test", res.Header.Get("Location"))
 
 	// Test that invalid host header returns 400
-	req, err := http.NewRequest(http.MethodGet, "http://example.com/test", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/test", nil)
 	require.NoError(t, err)
 	req.Host = "invalid..domain"
 
@@ -1031,9 +1031,9 @@ func (c *centauri) stop(t *testing.T) {
 
 // freePorts finds n distinct TCP ports that are currently free.
 func freePorts(n int) []int {
-	var ports []int
+	ports := make([]int, 0, n)
 	for range n {
-		listener, err := net.Listen("tcp", ":0")
+		listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", ":0")
 		if err != nil {
 			panic(fmt.Sprintf("Failed to find a free port: %v", err))
 		}
@@ -1089,7 +1089,7 @@ func startServer(t *testing.T, handler http.Handler) string {
 }
 
 func listen(t *testing.T) net.Listener {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	return listener
 }
@@ -1245,7 +1245,11 @@ func startPebble(t *testing.T, configName string) *pebble {
 
 // startPebbleTool runs one of pebble's commands, and waits for it to exit when the test finishes.
 func startPebbleTool(t *testing.T, name string, env []string, args ...string) {
-	cmd := exec.Command("go", append([]string{"tool", "github.com/letsencrypt/pebble/v2/cmd/" + name}, args...)...)
+	cmd := exec.CommandContext(
+		context.Background(),
+		"go",
+		append([]string{"tool", "github.com/letsencrypt/pebble/v2/cmd/" + name}, args...)...,
+	)
 	cmd.Dir = testdata.Path(".")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

@@ -374,7 +374,11 @@ func serveMetrics(recorder *metrics.Recorder, shutdownChan <-chan struct{}, errC
 
 	go func() {
 		slog.Info("Starting metrics server", "port", *metricsPort)
-		if listener, err := net.Listen("tcp", fmt.Sprintf(":%d", *metricsPort)); err != nil {
+		if listener, err := (&net.ListenConfig{}).Listen(
+			context.Background(),
+			"tcp",
+			fmt.Sprintf(":%d", *metricsPort),
+		); err != nil {
 			errChan <- fmt.Errorf("failed to listen on port %d: %w", *metricsPort, err)
 		} else {
 			s.Start(listener)

@@ -30,7 +30,7 @@ func (t *tcpFrontend) Serve(ctx *Context) error {
 		return err
 	}
 
-	plainListener, err := net.Listen("tcp", fmt.Sprintf(":%d", t.httpPort))
+	plainListener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", fmt.Sprintf(":%d", t.httpPort))
 	if err != nil {
 		_ = tlsListener.Close()
 		return err

@@ -35,7 +35,7 @@ func writeConfigFrame(conn net.Conn, payload []byte) error {
 }
 
 func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	serverDone := make(chan struct{})
@@ -91,7 +91,7 @@ func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 }
 
 func Test_NetworkSource_ErrorsOnInvalidMagicBytes(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	go func() {
@@ -124,7 +124,7 @@ func Test_NetworkSource_ErrorsOnInvalidMagicBytes(t *testing.T) {
 }
 
 func Test_NetworkSource_ErrorsOnUnsupportedVersion(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	go func() {
@@ -168,7 +168,7 @@ func Test_NetworkSource_RequiresAddress(t *testing.T) {
 }
 
 func Test_NetworkSource_InitialConfigTimeout(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer listener.Close()
 

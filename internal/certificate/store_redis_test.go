@@ -27,7 +27,7 @@ func newTestRedisStore(t *testing.T, keyPrefix string) *RedisStore {
 
 func Test_NewRedisStore_returnsErrorIfRedisUnreachable(t *testing.T) {
 	// Grab a port that is guaranteed to be closed
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := listener.Addr().String()
 	listener.Close()
@@ -317,7 +317,7 @@ func Test_RedisStore_pruneScript_onlyDeletesUnchangedEntries(t *testing.T) {
 
 func Test_RedisStore_operationsAreBounded(t *testing.T) {
 	// A server that accepts connections but never responds to anything.
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer listener.Close()
 
