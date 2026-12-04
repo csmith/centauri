@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.1 - 2026-12-04
+
+- Bump Tailscale version to enable PQC handshakes
+- Dependency updates
+
 ## 2.12.0 - 2026-11-29
 
 ### Security hardening
