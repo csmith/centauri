@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Update golang.org/x/net to 0.64.0 (GO-2026-7051)
+
 ## 2.12.2 - 2026-12-11
 
 - Update to Go 1.27.5 (GO-2026-7051, CVE-2026-97044)
