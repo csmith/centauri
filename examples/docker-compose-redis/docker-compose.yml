@@ -8,6 +8,9 @@ services:
     volumes:
       # Persistent directory for storing ACME credentials
       - "./data:/data"
+    networks:
+      - "default"
+      - "redis"
     environment:
       ACME_EMAIL: "you@example.com"
 
@@ -37,6 +40,8 @@ services:
   redis:
     image: "redis"
     restart: "always"
+    networks:
+      - "redis"
     command: "redis-server --appendonly yes"
     volumes:
       - "./redis-data:/data"
@@ -52,3 +57,7 @@ services:
   mycontainer:
     image: "nginx"
     restart: "always"
+
+networks:
+  redis:
+    internal: true
