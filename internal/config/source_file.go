@@ -83,10 +83,7 @@ func (f *FileSource) run(ctx context.Context, updateRoutes RouteUpdater, errChan
 				}
 
 				slog.Debug("Installing routes", "count", len(routes))
-				if err := updateRoutes(ctx, routes, fallback); err != nil {
-					errChan <- fmt.Errorf("route manager error: %w", err)
-					return
-				}
+				updateRoutes(ctx, routes, fallback)
 				slog.Debug("Finished installing routes", "count", len(routes))
 			})()
 		}

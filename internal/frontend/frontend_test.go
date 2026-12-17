@@ -26,7 +26,7 @@ func newTestContext(t *testing.T, routes ...*proxy.Route) *Context {
 	t.Helper()
 
 	manager := proxy.NewManager(nil)
-	require.NoError(t, manager.SetRoutes(t.Context(), routes, nil))
+	manager.SetRoutes(t.Context(), routes, nil)
 
 	return &Context{
 		Manager:  manager,

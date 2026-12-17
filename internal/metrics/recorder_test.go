@@ -20,7 +20,7 @@ func routedRequest(t *testing.T, routes ...*proxy.Route) *http.Request {
 	t.Helper()
 
 	manager := proxy.NewManager(nil)
-	require.NoError(t, manager.SetRoutes(t.Context(), routes, nil))
+	manager.SetRoutes(t.Context(), routes, nil)
 
 	var routed *http.Request
 	proxy.NewRouter(

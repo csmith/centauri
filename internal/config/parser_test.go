@@ -122,15 +122,6 @@ func Test_Parse_ErrorsOnInvalidRouteDomains(t *testing.T) {
 	}
 }
 
-func Test_Parse_RouteDomainsAreAcceptedByManager(t *testing.T) {
-	routes, fallback, err := Parse(
-		strings.NewReader("route Example.com. www.example.com  _srv.example.com\n\tupstream app\n\tfallback\n"),
-	)
-	require.NoError(t, err)
-
-	assert.NoError(t, proxy.NewManager(nil).SetRoutes(t.Context(), routes, fallback))
-}
-
 func Test_Parse_ErrorsOnIntermediateRouteWithoutUpstreams(t *testing.T) {
 	_, _, err := Parse(
 		bytes.NewBufferString(`
@@ -780,7 +771,7 @@ func Test_Parse_NonASCIIUpstreamIsAllowedByDialler(t *testing.T) {
 	require.NoError(t, err)
 
 	manager := proxy.NewManager(nil)
-	require.NoError(t, manager.SetRoutes(t.Context(), routes, nil))
+	manager.SetRoutes(t.Context(), routes, nil)
 
 	var routed *http.Request
 	proxy.NewRouter(

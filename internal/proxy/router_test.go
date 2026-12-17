@@ -198,7 +198,7 @@ func Test_HttpRedirector_NormalisesHost(t *testing.T) {
 func newTestManager(t *testing.T, fallback *Route, routes ...*Route) *Manager {
 	t.Helper()
 	manager := NewManager(nil)
-	require.NoError(t, manager.SetRoutes(t.Context(), routes, fallback))
+	manager.SetRoutes(t.Context(), routes, fallback)
 	return manager
 }
 
@@ -392,7 +392,7 @@ func Test_Manager_Decide_doesNotRouteWithoutCertificate(t *testing.T) {
 					{Host: "upstream:8080"},
 				},
 			}
-			require.NoError(t, manager.SetRoutes(t.Context(), []*Route{route}, route))
+			manager.SetRoutes(t.Context(), []*Route{route}, route)
 			synctest.Wait()
 
 			for _, host := range []string{"example.com", "example.org"} {
@@ -541,7 +541,7 @@ func Test_Router_requestKeepsItsRouteWhenConfigReloadedMidRequest(t *testing.T) 
 			Transport: roundTripperFunc(
 				func(request *http.Request) (*http.Response, error) {
 					dialledHost = request.URL.Host
-					require.NoError(t, manager.SetRoutes(t.Context(), []*Route{replacement}, nil))
+					manager.SetRoutes(t.Context(), []*Route{replacement}, nil)
 					if fail {
 						return nil, errors.New("upstream unavailable")
 					}

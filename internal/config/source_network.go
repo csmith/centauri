@@ -220,9 +220,7 @@ func (n *NetworkSource) readAndApplyConfig(ctx context.Context, conn net.Conn, u
 	}
 
 	slog.Debug("Installing routes from network config", "count", len(routes))
-	if err := updateRoutes(ctx, routes, fallback); err != nil {
-		return fmt.Errorf("route manager error: %w", err)
-	}
+	updateRoutes(ctx, routes, fallback)
 
 	slog.Debug("Finished installing routes from network config", "count", len(routes))
 	return nil

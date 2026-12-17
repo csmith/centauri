@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -52,7 +51,7 @@ func NewManager(provider CertificateProvider) *Manager {
 // certificates are obtained; during this time the old routes will continue to be served to avoid too much disruption.
 //
 // If a fallback is specified, then that route will be used for any requests that don't otherwise a route.
-func (m *Manager) SetRoutes(ctx context.Context, newRoutes []*Route, fallback *Route) error {
+func (m *Manager) SetRoutes(ctx context.Context, newRoutes []*Route, fallback *Route) {
 	if len(newRoutes) == 0 {
 		slog.Warn("No routes configured, Centauri will not proxy anything")
 	} else {
@@ -67,12 +66,8 @@ func (m *Manager) SetRoutes(ctx context.Context, newRoutes []*Route, fallback *R
 		m.loadCertificate(newRoutes[i], m.currentCertificate(newRoutes[i]))
 	}
 
-	if err := m.routes.Update(newRoutes, fallback); err != nil {
-		return err
-	}
-
+	m.routes.Update(newRoutes, fallback)
 	go m.CheckCertificates(ctx)
-	return nil
 }
 
 // CertificateForClient returns a certificate (if one exists) for the domain specified in the provided
@@ -283,7 +278,7 @@ type routeSnapshot struct {
 }
 
 // Update replaces all known routes and the fallback with the ones provided.
-func (r *routeMap) Update(routes []*Route, fallback *Route) error {
+func (r *routeMap) Update(routes []*Route, fallback *Route) {
 	snapshot := &routeSnapshot{
 		domains:  make(map[string]*Route),
 		routes:   slices.Clone(routes),
@@ -293,16 +288,11 @@ func (r *routeMap) Update(routes []*Route, fallback *Route) error {
 	for i := range routes {
 		route := routes[i]
 		for j := range route.Domains {
-			if !IsDomainName(route.Domains[j]) {
-				return fmt.Errorf("invalid domain name: %s", route.Domains[j])
-			}
-
 			snapshot.domains[normaliseDomain(route.Domains[j])] = route
 		}
 	}
 
 	r.current.Store(snapshot)
-	return nil
 }
 
 // Get retrieves the route for the given domain, the fallback if there is no match, or nil if

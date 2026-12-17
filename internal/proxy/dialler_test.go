@@ -85,20 +85,17 @@ func Test_AllowlistDialer_allowsRoutedRequestAfterUpstreamRemovedByReload(t *tes
 	defer server.Close()
 
 	manager := NewManager(nil)
-	require.NoError(
-		t,
-		manager.SetRoutes(
-			t.Context(),
-			[]*Route{
-				{
-					Domains: []string{"example.com"},
-					Upstreams: []Upstream{
-						{Host: server.Listener.Addr().String()},
-					},
+	manager.SetRoutes(
+		t.Context(),
+		[]*Route{
+			{
+				Domains: []string{"example.com"},
+				Upstreams: []Upstream{
+					{Host: server.Listener.Addr().String()},
 				},
 			},
-			nil,
-		),
+		},
+		nil,
 	)
 
 	request := routeRequest(
@@ -109,20 +106,17 @@ func Test_AllowlistDialer_allowsRoutedRequestAfterUpstreamRemovedByReload(t *tes
 	proxyRequest := &httputil.ProxyRequest{In: request, Out: request.Clone(request.Context())}
 	NewRewriter(nil, nil).RewriteRequest(proxyRequest)
 
-	require.NoError(
-		t,
-		manager.SetRoutes(
-			t.Context(),
-			[]*Route{
-				{
-					Domains: []string{"example.com"},
-					Upstreams: []Upstream{
-						{Host: "other:8080"},
-					},
+	manager.SetRoutes(
+		t.Context(),
+		[]*Route{
+			{
+				Domains: []string{"example.com"},
+				Upstreams: []Upstream{
+					{Host: "other:8080"},
 				},
 			},
-			nil,
-		),
+		},
+		nil,
 	)
 
 	conn, err := (&AllowlistDialer{}).DialContext(proxyRequest.Out.Context(), "tcp", proxyRequest.Out.URL.Host)

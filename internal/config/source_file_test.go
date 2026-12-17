@@ -32,9 +32,7 @@ func waitForRoutes(t *testing.T, updates chan []*proxy.Route) []*proxy.Route {
 	}
 }
 
-func noopUpdater(_ context.Context, _ []*proxy.Route, _ *proxy.Route) error {
-	return nil
-}
+func noopUpdater(_ context.Context, _ []*proxy.Route, _ *proxy.Route) {}
 
 func Test_FileSource_StartAppliesConfigFromFile(t *testing.T) {
 	source := NewFileSource(writeConfigFile(t, validFileConfig))
@@ -42,9 +40,8 @@ func Test_FileSource_StartAppliesConfigFromFile(t *testing.T) {
 	updates := make(chan []*proxy.Route, 1)
 	err := source.Start(
 		t.Context(),
-		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
+		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) {
 			updates <- routes
-			return nil
 		},
 		make(chan error, 1),
 	)
@@ -64,9 +61,8 @@ func Test_FileSource_ReloadRereadsTheFile(t *testing.T) {
 	updates := make(chan []*proxy.Route, 1)
 	err := source.Start(
 		t.Context(),
-		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) error {
+		func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) {
 			updates <- routes
-			return nil
 		},
 		make(chan error, 1),
 	)
@@ -118,30 +114,6 @@ func Test_FileSource_reportsErrorsForInvalidConfig(t *testing.T) {
 	select {
 	case err := <-errChan:
 		require.ErrorContains(t, err, "failed to parse config file")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Timeout waiting for error")
-	}
-}
-
-func Test_FileSource_reportsErrorsFromRouteUpdater(t *testing.T) {
-	source := NewFileSource(writeConfigFile(t, validFileConfig))
-
-	errChan := make(chan error, 1)
-	require.NoError(
-		t,
-		source.Start(
-			t.Context(),
-			func(_ context.Context, _ []*proxy.Route, _ *proxy.Route) error {
-				return assert.AnError
-			},
-			errChan,
-		),
-	)
-	defer source.Stop(t.Context())
-
-	select {
-	case err := <-errChan:
-		require.ErrorContains(t, err, "route manager error")
 	case <-time.After(2 * time.Second):
 		t.Fatal("Timeout waiting for error")
 	}

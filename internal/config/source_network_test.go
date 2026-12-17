@@ -56,12 +56,11 @@ func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 	source := NewNetworkSource(listener.Addr().String())
 
 	routesCalled := make(chan struct{})
-	updateRoutes := func(_ context.Context, routes []*proxy.Route, fallback *proxy.Route) error {
+	updateRoutes := func(_ context.Context, routes []*proxy.Route, fallback *proxy.Route) {
 		assert.Len(t, routes, 1)
 		assert.Equal(t, "example.com", routes[0].Domains[0])
 		assert.Nil(t, fallback)
 		close(routesCalled)
-		return nil
 	}
 
 	errChan := make(chan error, 1)
