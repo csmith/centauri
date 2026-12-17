@@ -449,6 +449,7 @@ func Test_Supplier_GetCertificate_returnsCertificateDetails(t *testing.T) {
 	assert.Equal(t, "private key", cert.PrivateKey)
 	assert.Equal(t, "example.com", cert.Subject)
 	assert.Equal(t, []string{"alt.example.com", "example.net"}, cert.AltNames)
+	assert.Equal(t, cert.NotBefore, realCert.NotBefore)
 	assert.Equal(t, cert.NotAfter, realCert.NotAfter)
 	assert.EqualValues(t, "raw", cert.OcspResponse)
 	assert.Equal(t, cert.NextOcspUpdate, c.response.NextUpdate)

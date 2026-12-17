@@ -22,7 +22,6 @@ type Supplier interface {
 	GetCertificate(ctx context.Context, subject string, altNames []string, shouldStaple bool) (*Details, error)
 	UpdateStaple(ctx context.Context, cert *Details) error
 	UpdateRenewalInfo(ctx context.Context, cert *Details) error
-	MinCertificateValidity() time.Duration
 	MinStapleValidity() time.Duration
 }
 
@@ -75,7 +74,7 @@ func (m *Manager) GetCertificate(
 		m.updateRenewalInfo(ctx, supplier, cert, true)
 	}
 
-	if cert.ShouldRenew(supplier.MinCertificateValidity()) {
+	if cert.ShouldRenew() {
 		slog.Info("Renewing certificate", "domain", subject, "altNames", altNames)
 		return m.obtain(ctx, supplier, supplierName, subject, altNames)
 	}

@@ -17,9 +17,10 @@ type Details struct {
 	PrivateKey  string `json:"privateKey"`
 	Certificate string `json:"certificate"`
 
-	Subject  string    `json:"subject"`
-	AltNames []string  `json:"altNames"`
-	NotAfter time.Time `json:"notAfter"`
+	Subject   string    `json:"subject"`
+	AltNames  []string  `json:"altNames"`
+	NotBefore time.Time `json:"notBefore"`
+	NotAfter  time.Time `json:"notAfter"`
 
 	OcspResponse   []byte    `json:"ocspResponse"`
 	NextOcspUpdate time.Time `json:"nextOcspUpdate"`
@@ -35,14 +36,28 @@ func (s *Details) ValidFor(period time.Duration) bool {
 	return s.NotAfter.After(time.Now().Add(period))
 }
 
-// ShouldRenew indicates whether we should renew the certificate, given the desired minimum validity period.
-// If the ACME server supports ARI we'll always defer to that for renewal state.
-func (s *Details) ShouldRenew(minimumValidity time.Duration) bool {
-	if s.AriRenewalTime.IsZero() {
-		return !s.ValidFor(minimumValidity)
-	} else {
+// ShouldRenew indicates whether we should renew the certificate. If the ACME server supports ARI we'll always defer
+// to that for renewal state, otherwise certificates are renewed once a third or less of their lifetime remains.
+func (s *Details) ShouldRenew() bool {
+	if !s.AriRenewalTime.IsZero() {
 		return time.Now().After(s.AriRenewalTime)
 	}
+
+	lifetime := s.NotAfter.Sub(s.NotBefore)
+	if s.NotBefore.IsZero() {
+		// Saved before NotBefore was recorded.
+		block, _ := pem.Decode([]byte(s.Certificate))
+		if block == nil {
+			return true
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return true
+		}
+		lifetime = cert.NotAfter.Sub(cert.NotBefore)
+	}
+
+	return !s.ValidFor(lifetime / 3)
 }
 
 // HasStapleFor indicates whether the OCSP staple covers the entirety of the given period.

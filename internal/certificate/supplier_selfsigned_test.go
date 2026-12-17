@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"testing"
+	"time"
 
 	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,8 @@ func Test_SelfSignedSupplier_GetCertificate_returnsCertWithCorrectNames(t *testi
 
 	assert.Equal(t, "subject.example.com", cert.Subject.CommonName)
 	assert.Equal(t, []string{"subject.example.com", "alt1.example.com", "alt2.example.com"}, cert.DNSNames)
+	assert.WithinDuration(t, cert.NotBefore, details.NotBefore, time.Second)
+	assert.WithinDuration(t, cert.NotAfter, details.NotAfter, time.Second)
 }
 
 func Test_SelfSignedSupplier_GetCertificate_usesDifferentSerials(t *testing.T) {

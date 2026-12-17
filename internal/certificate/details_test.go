@@ -219,73 +219,98 @@ func Test_Details_IsFor(t *testing.T) {
 }
 
 func Test_Details_ShouldRenew(t *testing.T) {
+	day := time.Hour * 24
 	tests := []struct {
-		name            string
-		notAfter        time.Time
-		ariRenewalTime  time.Time
-		minimumValidity time.Duration
-		want            bool
+		name           string
+		certificate    string
+		notBefore      time.Time
+		notAfter       time.Time
+		ariRenewalTime time.Time
+		want           bool
 	}{
-		// No ARI - falls back to validity check
+		// No ARI - renews with a third of the lifetime left
 		{
-			"No ARI, cert valid for period",
-			time.Now().Add(time.Hour * 24),
-			time.Time{},
-			time.Hour,
-			false,
+			name:      "No ARI, more than a third of lifetime left",
+			notBefore: time.Now().Add(-59 * day),
+			notAfter:  time.Now().Add(31 * day),
+			want:      false,
 		},
 		{
-			"No ARI, cert expires within period",
-			time.Now().Add(time.Minute * 30),
-			time.Time{},
-			time.Hour,
-			true,
+			name:      "No ARI, less than a third of lifetime left",
+			notBefore: time.Now().Add(-61 * day),
+			notAfter:  time.Now().Add(29 * day),
+			want:      true,
 		},
 		{
-			"No ARI, cert already expired",
-			time.Now().Add(-time.Hour),
-			time.Time{},
-			time.Hour,
-			true,
+			name:      "No ARI, short-lived cert with more than a third left",
+			notBefore: time.Now().Add(-3 * day),
+			notAfter:  time.Now().Add(3 * day),
+			want:      false,
+		},
+		{
+			name:      "No ARI, short-lived cert with less than a third left",
+			notBefore: time.Now().Add(-5 * day),
+			notAfter:  time.Now().Add(day),
+			want:      true,
+		},
+		{
+			name:      "No ARI, cert already expired",
+			notBefore: time.Now().Add(-90 * day),
+			notAfter:  time.Now().Add(-time.Hour),
+			want:      true,
+		},
+		{
+			// cert.pem is valid for a year
+			name:        "No ARI or NotBefore, lifetime taken from certificate",
+			certificate: certPem,
+			notAfter:    time.Now().Add(200 * day),
+			want:        false,
+		},
+		{
+			name:        "No ARI or NotBefore, lifetime from certificate nearly over",
+			certificate: certPem,
+			notAfter:    time.Now().Add(100 * day),
+			want:        true,
+		},
+		{
+			name:        "No ARI or NotBefore, unparseable certificate",
+			certificate: "not a certificate",
+			notAfter:    time.Now().Add(200 * day),
+			want:        true,
 		},
 
 		// With ARI - uses ARI renewal time
 		{
-			"ARI in future, cert valid",
-			time.Now().Add(time.Hour * 24),
-			time.Now().Add(time.Hour),
-			time.Hour,
-			false,
+			name:           "ARI in future, cert valid",
+			notBefore:      time.Now().Add(-89 * day),
+			notAfter:       time.Now().Add(day),
+			ariRenewalTime: time.Now().Add(time.Hour),
+			want:           false,
 		},
 		{
-			"ARI in past, cert valid",
-			time.Now().Add(time.Hour * 24),
-			time.Now().Add(-time.Hour),
-			time.Hour,
-			true,
+			name:           "ARI in past, cert valid",
+			notBefore:      time.Now().Add(-day),
+			notAfter:       time.Now().Add(89 * day),
+			ariRenewalTime: time.Now().Add(-time.Hour),
+			want:           true,
 		},
 		{
-			"ARI in future, cert would expire",
-			time.Now().Add(time.Minute * 30),
-			time.Now().Add(time.Hour),
-			time.Hour,
-			false,
-		},
-		{
-			"ARI in past, cert already expired",
-			time.Now().Add(-time.Hour),
-			time.Now().Add(-time.Minute * 30),
-			time.Hour,
-			true,
+			name:           "ARI in past, cert already expired",
+			notBefore:      time.Now().Add(-90 * day),
+			notAfter:       time.Now().Add(-time.Hour),
+			ariRenewalTime: time.Now().Add(-time.Minute * 30),
+			want:           true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &Details{
+				Certificate:    tt.certificate,
+				NotBefore:      tt.notBefore,
 				NotAfter:       tt.notAfter,
 				AriRenewalTime: tt.ariRenewalTime,
 			}
-			assert.Equal(t, tt.want, s.ShouldRenew(tt.minimumValidity))
+			assert.Equal(t, tt.want, s.ShouldRenew())
 		})
 	}
 }

@@ -83,10 +83,6 @@ func (f *fakeSupplier) UpdateRenewalInfo(_ context.Context, cert *Details) error
 	return f.err
 }
 
-func (f *fakeSupplier) MinCertificateValidity() time.Duration {
-	return time.Hour * 24
-}
-
 func (f *fakeSupplier) MinStapleValidity() time.Duration {
 	return time.Hour
 }
@@ -107,6 +103,7 @@ var (
 
 func Test_Manager_GetCertificate_retrievesFromStoreIfValid(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -157,6 +154,7 @@ func Test_Manager_GetCertificate_doesNotObtainCertificateIfStoreErrors(t *testin
 
 func Test_Manager_GetCertificate_updatesStapleIfTooOld(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now(),
 		Certificate:    certPem,
@@ -186,6 +184,7 @@ func Test_Manager_GetCertificate_updatesStapleIfTooOld(t *testing.T) {
 
 func Test_Manager_GetCertificate_ignoresStapleIfCertDoesntRequire(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now(),
 		AriNextUpdate:  time.Now().Add(time.Hour),
@@ -215,6 +214,7 @@ func Test_Manager_GetCertificate_ignoresStapleIfCertDoesntRequire(t *testing.T) 
 
 func Test_Manager_GetCertificate_returnsErrorIfStaplingFails(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now(),
 		Certificate:    certPem,
@@ -238,6 +238,7 @@ func Test_Manager_GetCertificate_returnsErrorIfStaplingFails(t *testing.T) {
 
 func Test_Manager_GetCertificate_returnsErrorIfSavingAfterStaplingFails(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now(),
 		Certificate:    certPem,
@@ -266,6 +267,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingAfterStaplingFails(t *testi
 
 func Test_Manager_GetCertificate_obtainsCertificateIfMissing(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -296,6 +298,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfMissing(t *testing.T) {
 
 func Test_Manager_GetCertificate_updatesARIWhenObtaining(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -319,6 +322,7 @@ func Test_Manager_GetCertificate_updatesARIWhenObtaining(t *testing.T) {
 
 func Test_Manager_GetCertificate_obtainsCertificateIfValidityTooShort(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now(),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -347,6 +351,7 @@ func Test_Manager_GetCertificate_obtainsCertificateIfValidityTooShort(t *testing
 
 func Test_Manager_GetCertificate_updatesARIIfStale(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		AriNextUpdate:  time.Now().Add(-time.Hour), // ARI is stale
@@ -372,6 +377,7 @@ func Test_Manager_GetCertificate_updatesARIIfStale(t *testing.T) {
 
 func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		AriRenewalTime: time.Now().Add(-time.Hour), // ARI says renew now
@@ -415,6 +421,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSupplierFails(t *testing.T) {
 
 func Test_Manager_GetCertificate_returnsErrorIfSavingNewCertFails(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -438,6 +445,7 @@ func Test_Manager_GetCertificate_returnsErrorIfSavingNewCertFails(t *testing.T) 
 
 func Test_Manager_GetCertificate_usesPreferredSupplierIfSpecified(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -498,6 +506,7 @@ func Test_Manager_GetCertificate_errorsIfNoSuppliersFound(t *testing.T) {
 
 func Test_Manager_GetCertificate_usesSupplierPreferenceIfPreferredSupplierNotSpecified(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -531,6 +540,7 @@ func Test_Manager_GetCertificate_usesSupplierPreferenceIfPreferredSupplierNotSpe
 
 func Test_Manager_GetCertificate_acquiresLockWhenGettingCert(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -560,6 +570,7 @@ func Test_Manager_GetCertificate_acquiresLockWhenGettingCert(t *testing.T) {
 
 func Test_Manager_GetCertificate_releasesLockOnCompletion(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -589,6 +600,7 @@ func Test_Manager_GetCertificate_releasesLockOnCompletion(t *testing.T) {
 
 func Test_Manager_GetCertificate_holdsLockWhenSaving(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 2),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -656,6 +668,7 @@ func Test_Manager_GetExistingCertificate_retrievesFromStore(t *testing.T) {
 
 func Test_Manager_GetExistingCertificate_returnsNilWhenExpired(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * -12),
 		NextOcspUpdate: time.Now().Add(time.Hour * 2),
 		Certificate:    certPem,
@@ -680,6 +693,7 @@ func Test_Manager_GetExistingCertificate_returnsNilWhenExpired(t *testing.T) {
 
 func Test_Manager_GetExistingCertificate_returnsNilWhenNotStapled(t *testing.T) {
 	cert := &Details{
+		NotBefore:      time.Now().Add(time.Hour * -36),
 		NotAfter:       time.Now().Add(time.Hour * 36),
 		NextOcspUpdate: time.Now().Add(time.Hour * -2),
 		Certificate:    certPem,

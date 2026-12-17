@@ -62,6 +62,7 @@ func (s *SelfSignedSupplier) GetCertificate(
 		Certificate:    string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})),
 		Subject:        subject,
 		AltNames:       altNames,
+		NotBefore:      template.NotBefore,
 		NotAfter:       template.NotAfter,
 		NextOcspUpdate: time.Now().Add(time.Hour * 24 * 30), // As the cert expires
 	}, nil
@@ -76,10 +77,6 @@ func (s *SelfSignedSupplier) UpdateStaple(_ context.Context, _ *Details) error {
 func (s *SelfSignedSupplier) UpdateRenewalInfo(_ context.Context, cert *Details) error {
 	cert.AriNextUpdate = cert.NotAfter
 	return nil
-}
-
-func (s *SelfSignedSupplier) MinCertificateValidity() time.Duration {
-	return time.Hour * 24 * 7
 }
 
 func (s *SelfSignedSupplier) MinStapleValidity() time.Duration {

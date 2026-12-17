@@ -253,6 +253,7 @@ func (s *LegoSupplier) GetCertificate(
 		Certificate: string(res.Certificate),
 		Subject:     subject,
 		AltNames:    altNames,
+		NotBefore:   pem.NotBefore,
 		NotAfter:    pem.NotAfter,
 	}
 
@@ -348,10 +349,6 @@ func (s *LegoSupplier) UpdateRenewalInfo(ctx context.Context, cert *Details) err
 		"explanation", response.ExplanationURL,
 	)
 	return nil
-}
-
-func (s *LegoSupplier) MinCertificateValidity() time.Duration {
-	return time.Hour * 24 * 30
 }
 
 func (s *LegoSupplier) MinStapleValidity() time.Duration {

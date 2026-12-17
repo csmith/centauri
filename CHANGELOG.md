@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+### Other changes
+
 - Stored certificates from before 2.7.0, which have no provider recorded, are
   no longer used
+
+### Bug fixes
+
+- Fix certificates valid for less than 30 days being renewed at every check
+  when the ACME server doesn't give a renewal time; they're now renewed with a
+  third of their lifetime left
 
 ## 2.12.3 - 2026-12-12
 
