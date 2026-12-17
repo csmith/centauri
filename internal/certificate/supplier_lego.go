@@ -230,8 +230,7 @@ func (s *LegoSupplier) GetCertificate(
 		defer cancel()
 	}
 
-	res, err := c.Obtain(
-		ctx,
+	res, err := c.Obtain(ctx,
 		legocert.ObtainRequest{
 			Domains:    append([]string{subject}, altNames...),
 			Bundle:     true,
@@ -551,8 +550,7 @@ func (a *acmeUser) registerAndSave(ctx context.Context, registrar registrar, pat
 	)
 	if a.eabHmac != "" && a.eabKid != "" {
 		slog.Info("Registering user", "email", a.email, "eab", "enabled", "kid", a.eabKid)
-		account, err = registrar.RegisterWithExternalAccountBinding(
-			ctx,
+		account, err = registrar.RegisterWithExternalAccountBinding(ctx,
 			registration.RegisterEABOptions{
 				TermsOfServiceAgreed: true,
 				Kid:                  a.eabKid,

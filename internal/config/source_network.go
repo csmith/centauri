@@ -167,8 +167,7 @@ func (n *NetworkSource) reconnect(ctx context.Context) (net.Conn, error) {
 // closeOnDone closes conn when ctx is done (immediately, if it already is), interrupting any
 // blocked reads.
 func closeOnDone(ctx context.Context, conn net.Conn) (stop func() bool) {
-	return context.AfterFunc(
-		ctx,
+	return context.AfterFunc(ctx,
 		func() {
 			_ = conn.Close()
 		},

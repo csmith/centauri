@@ -387,8 +387,7 @@ func certProvider(ctx context.Context, onLegoConnected func()) (proxy.Certificat
 		}
 	}
 
-	provider, err := certificate.NewProvider(
-		ctx,
+	provider, err := certificate.NewProvider(ctx,
 		certificate.ProviderConfig{
 			Store:              store,
 			Lego:               legoConfig,
