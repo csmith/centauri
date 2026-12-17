@@ -150,44 +150,6 @@ func Test_Store_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
 	assert.Equal(t, selfSignedCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 }
 
-func Test_Store_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
-	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
-	require.NoError(t, err, "store should load")
-
-	legacyCert := &Details{
-		Provider: "",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour),
-	}
-
-	require.NoError(t, store.SaveCertificate(legacyCert))
-
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "acme", "*.example.com", nil))
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
-}
-
-func Test_Store_GetCertificate_prefersExactProviderMatchOverLegacy(t *testing.T) {
-	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
-	require.NoError(t, err, "store should load")
-
-	legacyCert := &Details{
-		Provider: "",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour),
-	}
-	acmeCert := &Details{
-		Provider: "acme",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour),
-	}
-
-	require.NoError(t, store.SaveCertificate(legacyCert))
-	require.NoError(t, store.SaveCertificate(acmeCert))
-
-	assert.Equal(t, acmeCert, mustGetCertificate(t, store, "acme", "*.example.com", nil))
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
-}
-
 func Test_Store_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T) {
 	store, err := NewStore(filepath.Join(t.TempDir(), "store.json"))
 	require.NoError(t, err, "store should load")

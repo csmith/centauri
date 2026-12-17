@@ -33,28 +33,14 @@ func NewStore(path string) (*JsonStore, error) {
 // GetCertificate returns a previously stored certificate for the given provider, subject and alt names, or `nil` if
 // none exists. It never returns an error.
 //
-// A certificate with an empty provider (i.e. one loaded from a store created before providers were tracked) is
-// treated as a legacy fallback: it will be returned for any provider. This allows existing certificates to continue
-// to be served until they naturally expire and are replaced with provider-specific certificates on the next renewal.
-//
 // Returned certificates are not guaranteed to be valid.
 func (j *JsonStore) GetCertificate(provider string, subjectName string, altNames []string) (*Details, error) {
-	var legacy *Details
 	for i := range j.certificates {
-		if !j.certificates[i].IsFor(subjectName, altNames) {
-			continue
-		}
-
-		if j.certificates[i].Provider == provider {
+		if j.certificates[i].IsFor(subjectName, altNames) && j.certificates[i].Provider == provider {
 			return j.certificates[i], nil
 		}
-
-		if j.certificates[i].Provider == "" {
-			legacy = j.certificates[i]
-		}
 	}
-
-	return legacy, nil
+	return nil, nil
 }
 
 // LockCertificate acquires a lock over the writing of the given certificate. All calls to LockCertificate should
@@ -114,7 +100,6 @@ func (j *JsonStore) lockFor(subjectName string, altNames []string) *sync.Mutex {
 }
 
 // removeCertificate removes any previously stored certificate for the given provider, subject and alt names.
-// Certificates with a different provider (including legacy certificates with no provider) are left untouched.
 func (j *JsonStore) removeCertificate(provider string, subjectName string, altNames []string) {
 	for i := range j.certificates {
 		if j.certificates[i].IsFor(subjectName, altNames) && j.certificates[i].Provider == provider {

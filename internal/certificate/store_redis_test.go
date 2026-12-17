@@ -138,9 +138,9 @@ func Test_RedisStore_saveCertificate_removesDuplicates(t *testing.T) {
 		require.NoError(t, store.SaveCertificate(certs[i]), "store should save certificate")
 	}
 
-	stored, err := store.allCertificates()
+	stored, err := store.client.HLen(context.Background(), store.certificatesKey()).Result()
 	require.NoError(t, err)
-	assert.Len(t, stored, 3)
+	assert.EqualValues(t, 3, stored)
 }
 
 func Test_RedisStore_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
@@ -162,42 +162,6 @@ func Test_RedisStore_GetCertificate_returnsCertWithMatchingProvider(t *testing.T
 
 	assert.Equal(t, acmeCert, mustGetCertificate(t, store, "acme", "*.example.com", nil))
 	assert.Equal(t, selfSignedCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
-}
-
-func Test_RedisStore_GetCertificate_returnsLegacyCertAsFallback(t *testing.T) {
-	store := newTestRedisStore(t)
-
-	legacyCert := &Details{
-		Provider: "",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour).UTC(),
-	}
-
-	require.NoError(t, store.SaveCertificate(legacyCert))
-
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "acme", "*.example.com", nil))
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
-}
-
-func Test_RedisStore_GetCertificate_prefersExactProviderMatchOverLegacy(t *testing.T) {
-	store := newTestRedisStore(t)
-
-	legacyCert := &Details{
-		Provider: "",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour).UTC(),
-	}
-	acmeCert := &Details{
-		Provider: "acme",
-		Subject:  "*.example.com",
-		NotAfter: time.Now().Add(time.Hour).UTC(),
-	}
-
-	require.NoError(t, store.SaveCertificate(legacyCert))
-	require.NoError(t, store.SaveCertificate(acmeCert))
-
-	assert.Equal(t, acmeCert, mustGetCertificate(t, store, "acme", "*.example.com", nil))
-	assert.Equal(t, legacyCert, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 }
 
 func Test_RedisStore_GetCertificate_returnsNilIfNoMatchingProvider(t *testing.T) {
@@ -231,9 +195,9 @@ func Test_RedisStore_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *test
 	require.NoError(t, store.SaveCertificate(selfSignedCert))
 	require.NoError(t, store.SaveCertificate(acmeCert))
 
-	stored, err := store.allCertificates()
+	stored, err := store.client.HLen(context.Background(), store.certificatesKey()).Result()
 	require.NoError(t, err)
-	assert.Len(t, stored, 2)
+	assert.EqualValues(t, 2, stored)
 	assert.NotNil(t, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 	assert.NotNil(t, mustGetCertificate(t, store, "acme", "*.example.com", nil))
 }
@@ -258,18 +222,13 @@ func Test_RedisStore_storesAreIsolatedByKeyPrefix(t *testing.T) {
 	assert.Nil(t, mustGetCertificate(t, storeTwo, "", "example.com", nil))
 }
 
-func Test_RedisStore_GetCertificate_skipsCorruptEntries(t *testing.T) {
+func Test_RedisStore_GetCertificate_returnsNilForCorruptEntry(t *testing.T) {
 	store := newTestRedisStore(t)
 
-	require.NoError(t, store.client.HSet(context.Background(), store.certificatesKey(), "corrupt", "not json").Err())
+	field := certificateKey("acme", "example.com", nil)
+	require.NoError(t, store.client.HSet(context.Background(), store.certificatesKey(), field, "not json").Err())
 
-	cert := &Details{
-		Subject:  "example.com",
-		NotAfter: time.Now().Add(time.Hour).UTC(),
-	}
-	require.NoError(t, store.SaveCertificate(cert))
-
-	assert.Equal(t, cert, mustGetCertificate(t, store, "", "example.com", nil))
+	assert.Nil(t, mustGetCertificate(t, store, "acme", "example.com", nil))
 }
 
 func Test_RedisStore_pruneScript_onlyDeletesUnchangedEntries(t *testing.T) {

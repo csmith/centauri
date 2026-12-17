@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -61,35 +62,27 @@ func NewRedisStore(client *redis.Client, keyPrefix string) (*RedisStore, error) 
 }
 
 // GetCertificate returns a previously stored certificate for the given provider, subject and alt names, or `nil` if
-// none exists. An error is returned if the certificates can't be read from Redis.
-//
-// A certificate with an empty provider (i.e. one loaded from a store created before providers were tracked) is
-// treated as a legacy fallback: it will be returned for any provider. This allows existing certificates to continue
-// to be served until they naturally expire and are replaced with provider-specific certificates on the next renewal.
+// none exists. An error is returned if the certificate can't be read from Redis.
 //
 // Returned certificates are not guaranteed to be valid.
 func (r *RedisStore) GetCertificate(provider string, subjectName string, altNames []string) (*Details, error) {
-	certificates, err := r.allCertificates()
-	if err != nil {
-		return nil, fmt.Errorf("unable to load certificates from redis: %w", err)
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	key := certificateKey(provider, subjectName, altNames)
+	raw, err := r.client.HGet(ctx, r.certificatesKey(), key).Result()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("unable to load certificate from redis: %w", err)
 	}
 
-	var legacy *Details
-	for i := range certificates {
-		if !certificates[i].IsFor(subjectName, altNames) {
-			continue
-		}
-
-		if certificates[i].Provider == provider {
-			return certificates[i], nil
-		}
-
-		if certificates[i].Provider == "" {
-			legacy = certificates[i]
-		}
+	var certificate Details
+	if err := json.Unmarshal([]byte(raw), &certificate); err != nil {
+		slog.Warn("Ignoring corrupt certificate in redis store", "error", err, "key", key)
+		return nil, nil
 	}
-
-	return legacy, nil
+	return &certificate, nil
 }
 
 // SaveCertificate adds the given certificate to the store, replacing any previously saved certificate for the same
@@ -167,26 +160,6 @@ func (r *RedisStore) lockFor(subjectName string, altNames []string) *redisLock {
 // certificatesKey provides the Redis key of the hash holding all certificates.
 func (r *RedisStore) certificatesKey() string {
 	return r.keyPrefix + ":certificates"
-}
-
-// allCertificates loads and decodes all certificates stored in Redis. Entries that cannot be decoded are skipped.
-func (r *RedisStore) allCertificates() ([]*Details, error) {
-	stored, err := r.storedCertificates()
-	if err != nil {
-		return nil, err
-	}
-
-	certificates := make([]*Details, 0, len(stored))
-	for key, raw := range stored {
-		var certificate Details
-		if err := json.Unmarshal([]byte(raw), &certificate); err != nil {
-			slog.Warn("Skipping corrupt certificate in redis store", "error", err, "key", key)
-			continue
-		}
-		certificates = append(certificates, &certificate)
-	}
-
-	return certificates, nil
 }
 
 // storedCertificates returns the raw JSON of all certificates stored in Redis, keyed by their hash field.
