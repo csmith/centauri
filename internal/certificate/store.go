@@ -6,14 +6,22 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
+
+	"chameth.com/x/file"
 )
 
 // JsonStore is responsible for storing and managing certificates. It can save and load data to/from a JSON file.
 type JsonStore struct {
 	path string
 
-	certificates []*Details
-	locks        map[string]*sync.Mutex
+	// writeMu serialises changes to certificates and writes to disk. Readers don't take it: certificates is
+	// replaced, never modified, so a loaded slice can be read while a change is being made.
+	writeMu      sync.Mutex
+	certificates atomic.Pointer[[]*Details]
+
+	locksMu sync.Mutex
+	locks   map[string]*sync.Mutex
 }
 
 // NewStore creates a new certificate store using the specified path for storage, and tries to load any saved data.
@@ -30,14 +38,15 @@ func NewStore(path string) (*JsonStore, error) {
 	return j, nil
 }
 
-// GetCertificate returns a previously stored certificate for the given provider, subject and alt names, or `nil` if
-// none exists. It never returns an error.
+// GetCertificate returns a copy of a previously stored certificate for the given provider, subject and alt names,
+// or `nil` if none exists. It never returns an error.
 //
 // Returned certificates are not guaranteed to be valid.
 func (j *JsonStore) GetCertificate(provider string, subjectName string, altNames []string) (*Details, error) {
-	for i := range j.certificates {
-		if j.certificates[i].IsFor(subjectName, altNames) && j.certificates[i].Provider == provider {
-			return j.certificates[i], nil
+	for _, certificate := range *j.certificates.Load() {
+		if certificate.IsFor(subjectName, altNames) && certificate.Provider == provider {
+			c := *certificate
+			return &c, nil
 		}
 	}
 	return nil, nil
@@ -54,68 +63,57 @@ func (j *JsonStore) UnlockCertificate(subjectName string, altNames []string) {
 	j.lockFor(subjectName, altNames).Unlock()
 }
 
-// SaveCertificate saves the certificate to disk, replacing any with the same provider and names.
-// Callers should hold the certificate's lock from LockCertificate.
+// SaveCertificate saves a copy of the certificate to disk, replacing any with the same provider and names, and
+// removing any that are no longer valid. Callers should hold the certificate's lock from LockCertificate.
 func (j *JsonStore) SaveCertificate(certificate *Details) error {
-	j.removeCertificate(certificate.Provider, certificate.Subject, certificate.AltNames)
-	j.certificates = append(j.certificates, certificate)
-	return j.save()
-}
+	j.writeMu.Lock()
+	defer j.writeMu.Unlock()
 
-// load attempts to load the current store from disk. If the file is not found, no error is returned.
-func (j *JsonStore) load() error {
-	b, err := os.ReadFile(j.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
+	current := *j.certificates.Load()
+	updated := make([]*Details, 0, len(current)+1)
+	for _, existing := range current {
+		replaced := existing.IsFor(certificate.Subject, certificate.AltNames) &&
+			existing.Provider == certificate.Provider
+		if !replaced && existing.ValidFor(0) {
+			updated = append(updated, existing)
+		}
 	}
+	c := *certificate
+	updated = append(updated, &c)
+	j.certificates.Store(&updated)
 
-	return json.Unmarshal(b, &j.certificates)
-}
-
-// save serialises the current store to disk.
-func (j *JsonStore) save() error {
-	j.pruneCertificates()
-
-	b, err := json.Marshal(j.certificates)
+	b, err := json.Marshal(updated)
 	if err != nil {
 		return err
 	}
+	return file.Write(j.path, b, 0600)
+}
 
-	return os.WriteFile(j.path, b, 0600)
+// load attempts to load the current store from disk. If the file is not found, the store starts empty.
+func (j *JsonStore) load() error {
+	var certificates []*Details
+	b, err := os.ReadFile(j.path)
+	if err == nil {
+		err = json.Unmarshal(b, &certificates)
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+
+	j.certificates.Store(&certificates)
+	return err
 }
 
 // lockFor provides the mutex to use for locking access to the given certificate.
 func (j *JsonStore) lockFor(subjectName string, altNames []string) *sync.Mutex {
 	key := strings.Join(append([]string{subjectName}, altNames...), ";")
 
+	j.locksMu.Lock()
+	defer j.locksMu.Unlock()
+
 	if mu, ok := j.locks[key]; ok {
 		return mu
-	} else {
-		mu = &sync.Mutex{}
-		j.locks[key] = mu
-		return mu
 	}
-}
-
-// removeCertificate removes any previously stored certificate for the given provider, subject and alt names.
-func (j *JsonStore) removeCertificate(provider string, subjectName string, altNames []string) {
-	for i := range j.certificates {
-		if j.certificates[i].IsFor(subjectName, altNames) && j.certificates[i].Provider == provider {
-			j.certificates = append(j.certificates[:i], j.certificates[i+1:]...)
-			return
-		}
-	}
-}
-
-// pruneCertificates removes any certificates that are no longer valid.
-func (j *JsonStore) pruneCertificates() {
-	savedCerts := j.certificates[:0]
-	for i := range j.certificates {
-		if j.certificates[i].ValidFor(0) {
-			savedCerts = append(savedCerts, j.certificates[i])
-		}
-	}
-	j.certificates = savedCerts
+	mu := &sync.Mutex{}
+	j.locks[key] = mu
+	return mu
 }

@@ -15,6 +15,10 @@
 - Fix certificates valid for less than 30 days being renewed at every check
   when the ACME server doesn't give a renewal time; they're now renewed with a
   third of their lifetime left
+- The certificate store and ACME account files are now written atomically, so
+  an interrupted write can't corrupt them. Their directory must be writable,
+  so containers need the folder mounted in rather than the individual files
+- Fix config reloads during a certificate check potentially crashing
 
 ## 2.12.3 - 2026-12-12
 

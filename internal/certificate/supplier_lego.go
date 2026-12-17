@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"chameth.com/x/file"
 	"github.com/go-acme/lego/v5/acme"
 	"github.com/go-acme/lego/v5/acme/api"
 	"github.com/go-acme/lego/v5/challenge/dns01"
@@ -605,7 +606,7 @@ func (a *acmeUser) save(path string) error {
 		return fmt.Errorf("unable to serialize user data: %w", err)
 	}
 
-	if err := os.WriteFile(path, b, 0600); err != nil {
+	if err := file.Write(path, b, 0600); err != nil {
 		return fmt.Errorf("unable to save user data: %w", err)
 	}
 	return nil
@@ -624,12 +625,8 @@ func ParseResolvers(input string) []string {
 	return res
 }
 
-// canWriteTo reports whether the current user may write to the given path. If the path does not exist,
-// write permission is checked on its parent directory instead, since the file will be created there.
+// canWriteTo reports whether the current user may write the given path. Files are replaced atomically, by
+// writing a new file alongside them, so this needs write permission on the parent directory.
 func canWriteTo(path string) error {
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return unix.Access(filepath.Dir(path), unix.W_OK)
-	} else {
-		return unix.Access(path, unix.W_OK)
-	}
+	return unix.Access(filepath.Dir(path), unix.W_OK)
 }

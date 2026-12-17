@@ -1,9 +1,11 @@
 package certificate
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -125,7 +127,7 @@ func Test_Store_saveCertificate_removesDuplicates(t *testing.T) {
 		require.NoError(t, store.SaveCertificate(certs[i]), "store should save certificate")
 	}
 
-	assert.Len(t, store.certificates, 3)
+	assert.Len(t, *store.certificates.Load(), 3)
 }
 
 func Test_Store_GetCertificate_returnsCertWithMatchingProvider(t *testing.T) {
@@ -183,7 +185,7 @@ func Test_Store_SaveCertificate_doesNotEvictCertsFromOtherProviders(t *testing.T
 	require.NoError(t, store.SaveCertificate(selfSignedCert))
 	require.NoError(t, store.SaveCertificate(acmeCert))
 
-	assert.Len(t, store.certificates, 2)
+	assert.Len(t, *store.certificates.Load(), 2)
 	assert.NotNil(t, mustGetCertificate(t, store, "selfsigned", "*.example.com", nil))
 	assert.NotNil(t, mustGetCertificate(t, store, "acme", "*.example.com", nil))
 }
@@ -193,4 +195,44 @@ func mustGetCertificate(t *testing.T, store Store, provider string, subject stri
 	cert, err := store.GetCertificate(provider, subject, altNames)
 	require.NoError(t, err)
 	return cert
+}
+
+func Test_Store_GetCertificate_returnsCopy(t *testing.T) {
+	store, err := NewStore(filepath.Join(t.TempDir(), "certs.json"))
+	require.NoError(t, err)
+
+	cert := &Details{Provider: "acme", Subject: "example.com", NotAfter: time.Now().Add(time.Hour)}
+	require.NoError(t, store.SaveCertificate(cert))
+	cert.AriExplanation = "changed after saving"
+
+	got := mustGetCertificate(t, store, "acme", "example.com", nil)
+	assert.Empty(t, got.AriExplanation)
+	got.AriExplanation = "changed after getting"
+
+	assert.Empty(t, mustGetCertificate(t, store, "acme", "example.com", nil).AriExplanation)
+}
+
+func Test_Store_GetCertificate_isSafeDuringSaves(t *testing.T) {
+	store, err := NewStore(filepath.Join(t.TempDir(), "certs.json"))
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 50 {
+			require.NoError(t, store.SaveCertificate(&Details{
+				Provider: "acme",
+				Subject:  fmt.Sprintf("%d.example.com", i%5),
+				NotAfter: time.Now().Add(time.Hour),
+			}))
+		}
+	})
+	wg.Go(func() {
+		for i := range 500 {
+			_, err := store.GetCertificate("acme", fmt.Sprintf("%d.example.com", i%5), nil)
+			require.NoError(t, err)
+		}
+	})
+	wg.Wait()
+
+	assert.Len(t, *store.certificates.Load(), 5)
 }

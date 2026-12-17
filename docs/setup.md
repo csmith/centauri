@@ -141,7 +141,9 @@ The location of the certificate store, when using the `json`
 [certificate store type](#certificate_store_type).
 
 This should be persisted across runs of Centauri (i.e., within a docker
-volume, or otherwise mounted in.)
+volume, or otherwise mounted in.) Centauri must be able to write to the
+directory containing it, as the file is replaced rather than edited in place.
+When running in a container, mount the directory rather than the file itself.
 
 If the value is not absolute, it is treated as relative to the current working
 directory.
@@ -380,7 +382,9 @@ For the lego certificate provider, the following options are used:
 Path to the file to store ACME user data.
 
 This should be persisted across runs of Centauri (i.e., within a docker
-volume, or otherwise mounted in.)
+volume, or otherwise mounted in.) Centauri must be able to write to the
+directory containing it, as the file is replaced rather than edited in place.
+When running in a container, mount the directory rather than the file itself.
 
 If the value is not absolute, it is treated as relative to the current working
 directory.

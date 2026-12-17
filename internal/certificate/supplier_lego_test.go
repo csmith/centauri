@@ -674,13 +674,16 @@ func Test_NewLegoSupplier_errorsIfParentDirectoryDoesNotExist(t *testing.T) {
 	assert.ErrorContains(t, err, "unable to write to path")
 }
 
-func Test_NewLegoSupplier_errorsIfUserDataPathIsReadOnly(t *testing.T) {
+func Test_NewLegoSupplier_errorsIfUserDataDirectoryIsReadOnly(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("file permissions are not enforced when running as root")
 	}
 
-	path := filepath.Join(t.TempDir(), "user.pem")
-	require.NoError(t, os.WriteFile(path, nil, 0o444))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "user.pem")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
 	_, err := NewLegoSupplier(&LegoSupplierConfig{Path: path})
 	assert.ErrorContains(t, err, "unable to write to path")
