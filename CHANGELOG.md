@@ -6,6 +6,9 @@
 
 - Stored certificates from before 2.7.0, which have no provider recorded, are
   no longer used
+- Add `ACME_KEY_TYPE` and `ACME_ACCOUNT_KEY_TYPE` settings to choose the key
+  types used for certificates and the ACME account, including ML-DSA keys
+- Dependency updates
 
 ### Bug fixes
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -141,7 +142,8 @@ func unavailableLegoConfig(t *testing.T) *LegoSupplierConfig {
 	t.Cleanup(directory.Close)
 
 	return &LegoSupplierConfig{
-		Path:   filepath.Join(t.TempDir(), "user.pem"),
-		DirUrl: directory.URL,
+		Path:           filepath.Join(t.TempDir(), "user.pem"),
+		DirUrl:         directory.URL,
+		AccountKeyType: certcrypto.EC384,
 	}
 }

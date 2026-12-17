@@ -29,13 +29,13 @@ import (
 )
 
 func Test_acmeUser_load_generatesKeyIfFileIsMissing(t *testing.T) {
-	user := &acmeUser{}
+	user := &acmeUser{keyType: certcrypto.EC384}
 	require.NoError(t, user.load(filepath.Join(t.TempDir(), "user.json")))
 	assert.NotNil(t, user.GetPrivateKey())
 }
 
 func Test_acmeUser_load_errorsIfFileIsUnreadable(t *testing.T) {
-	user := &acmeUser{}
+	user := &acmeUser{keyType: certcrypto.EC384}
 	err := user.load(t.TempDir())
 	assert.Error(t, err)
 }
@@ -44,7 +44,7 @@ func Test_acmeUser_load_errorsIfFileCantBeUnmarshalled(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	_ = os.WriteFile(path, []byte("{invalid json"), 0600)
 
-	user := &acmeUser{}
+	user := &acmeUser{keyType: certcrypto.EC384}
 	err := user.load(path)
 	assert.Error(t, err)
 }
@@ -53,7 +53,7 @@ func Test_acmeUser_load_errorsIfKeyCantBeParsed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	_ = os.WriteFile(path, []byte(`{"key": "nope"}`), 0600)
 
-	user := &acmeUser{}
+	user := &acmeUser{keyType: certcrypto.EC384}
 	err := user.load(path)
 	assert.Error(t, err)
 }
@@ -66,7 +66,7 @@ func Test_acmeUser_load_restoresSavedKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	_ = os.WriteFile(path, []byte(`{"key": `+string(marshalled)+`}`), 0600)
 
-	user := &acmeUser{}
+	user := &acmeUser{keyType: certcrypto.EC384}
 	require.NoError(t, user.load(path))
 
 	assert.Equal(t, privateKey, user.key)
@@ -79,6 +79,14 @@ type fakeRegistrar struct {
 	eabOpts    registration.RegisterEABOptions
 	registered bool
 	updated    bool
+
+	rolloverErr error
+	rolledOver  crypto.Signer
+}
+
+func (f *fakeRegistrar) KeyRollover(_ context.Context, newKey crypto.Signer) error {
+	f.rolledOver = newKey
+	return f.rolloverErr
 }
 
 func (f *fakeRegistrar) Register(
@@ -114,7 +122,7 @@ func Test_acmeUser_registerAndSave_errorsIfRegistrarErrors(t *testing.T) {
 		err: errors.New("denied"),
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	user := &acmeUser{key: privateKey}
+	user := &acmeUser{keyType: certcrypto.EC384, key: privateKey}
 	require.Error(t, user.registerAndSave(t.Context(), r, path))
 	assert.True(t, r.opts.TermsOfServiceAgreed)
 }
@@ -125,7 +133,7 @@ func Test_acmeUser_registerAndSave_updatesRegistrationResource(t *testing.T) {
 		res: &acme.ExtendedAccount{Location: "https://example.com/acme/reg/1"},
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	user := &acmeUser{key: privateKey}
+	user := &acmeUser{keyType: certcrypto.EC384, key: privateKey}
 	require.NoError(t, user.registerAndSave(t.Context(), r, path))
 	assert.NotNil(t, user.account)
 	assert.Equal(t, r.res.Location, user.GetRegistration().Location)
@@ -137,7 +145,7 @@ func Test_acmeUser_registerAndSave_keepsAccountIfSaveFails(t *testing.T) {
 		res: &acme.ExtendedAccount{Location: "https://example.com/acme/reg/1"},
 	}
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	user := &acmeUser{key: privateKey}
+	user := &acmeUser{keyType: certcrypto.EC384, key: privateKey}
 	require.NoError(t, user.registerAndSave(t.Context(), r, path))
 	assert.Equal(t, r.res, user.GetRegistration())
 }
@@ -153,10 +161,15 @@ func Test_acmeUser_registerAndSave_writesDetailsToDisk(t *testing.T) {
 		email:     "test@example.com",
 		directory: "https://ca.example.com/directory",
 		key:       privateKey,
+		keyType:   certcrypto.EC384,
 	}
 	require.NoError(t, user.registerAndSave(t.Context(), r, path))
 
-	newUser := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
+	newUser := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, newUser.load(path))
 	assert.Equal(t, user, newUser)
 }
@@ -165,7 +178,7 @@ func Test_acmeUser_registerAndSave_writesDetailsToDisk(t *testing.T) {
 func savedAccount(t *testing.T, email, directory string) (string, crypto.Signer) {
 	path := filepath.Join(t.TempDir(), "user.json")
 	privateKey, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	user := &acmeUser{email: email, directory: directory, key: privateKey}
+	user := &acmeUser{keyType: certcrypto.EC384, email: email, directory: directory, key: privateKey}
 	r := &fakeRegistrar{
 		res: &acme.ExtendedAccount{Location: "https://ca.example.com/acme/reg/1"},
 	}
@@ -176,7 +189,11 @@ func savedAccount(t *testing.T, email, directory string) (string, crypto.Signer)
 func Test_acmeUser_ensureAccount_keepsAccountForSameDirectoryAndEmail(t *testing.T) {
 	path, _ := savedAccount(t, "test@example.com", "https://ca.example.com/directory")
 
-	user := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
+	user := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, user.load(path))
 
 	r := &fakeRegistrar{err: errors.New("should not be called")}
@@ -189,7 +206,11 @@ func Test_acmeUser_ensureAccount_keepsAccountForSameDirectoryAndEmail(t *testing
 func Test_acmeUser_ensureAccount_registersWithSameKeyWhenDirectoryChanges(t *testing.T) {
 	path, key := savedAccount(t, "test@example.com", "https://staging.example.com/directory")
 
-	user := &acmeUser{email: "test@example.com", directory: "https://prod.example.com/directory"}
+	user := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://prod.example.com/directory",
+	}
 	require.NoError(t, user.load(path))
 	assert.Nil(t, user.GetRegistration())
 	assert.Equal(t, key, user.GetPrivateKey())
@@ -201,7 +222,11 @@ func Test_acmeUser_ensureAccount_registersWithSameKeyWhenDirectoryChanges(t *tes
 	assert.True(t, r.registered)
 	assert.Equal(t, "https://prod.example.com/acme/reg/2", user.GetRegistration().Location)
 
-	reloaded := &acmeUser{email: "test@example.com", directory: "https://prod.example.com/directory"}
+	reloaded := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://prod.example.com/directory",
+	}
 	require.NoError(t, reloaded.load(path))
 	require.NotNil(t, reloaded.GetRegistration())
 	assert.Equal(t, "https://prod.example.com/acme/reg/2", reloaded.GetRegistration().Location)
@@ -218,7 +243,11 @@ func Test_acmeUser_ensureAccount_keepsAccountAndSavesDirectoryWhenSavedDirectory
 	path := filepath.Join(t.TempDir(), "user.json")
 	require.NoError(t, os.WriteFile(path, legacy, 0600))
 
-	user := &acmeUser{email: "test@example.com", directory: "https://ca.example.com/directory"}
+	user := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, user.load(path))
 
 	r := &fakeRegistrar{err: errors.New("should not be called")}
@@ -227,7 +256,11 @@ func Test_acmeUser_ensureAccount_keepsAccountAndSavesDirectoryWhenSavedDirectory
 	assert.False(t, r.updated)
 	assert.Equal(t, "https://old.example.com/reg/1", user.GetRegistration().Location)
 
-	reloaded := &acmeUser{email: "test@example.com", directory: "https://other.example.com/directory"}
+	reloaded := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://other.example.com/directory",
+	}
 	require.NoError(t, reloaded.load(path))
 	assert.Nil(t, reloaded.GetRegistration())
 }
@@ -235,7 +268,11 @@ func Test_acmeUser_ensureAccount_keepsAccountAndSavesDirectoryWhenSavedDirectory
 func Test_acmeUser_ensureAccount_updatesContactWhenEmailChanges(t *testing.T) {
 	path, _ := savedAccount(t, "old@example.com", "https://ca.example.com/directory")
 
-	user := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	user := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "new@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, user.load(path))
 	assert.Equal(t, "new@example.com", user.GetEmail())
 
@@ -247,7 +284,11 @@ func Test_acmeUser_ensureAccount_updatesContactWhenEmailChanges(t *testing.T) {
 	assert.False(t, r.registered)
 
 	r = &fakeRegistrar{err: errors.New("should not be called")}
-	reloaded := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	reloaded := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "new@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, reloaded.load(path))
 	require.NoError(t, reloaded.ensureAccount(t.Context(), r, path))
 	assert.False(t, r.updated)
@@ -256,7 +297,11 @@ func Test_acmeUser_ensureAccount_updatesContactWhenEmailChanges(t *testing.T) {
 func Test_acmeUser_ensureAccount_errorsIfUpdateFails(t *testing.T) {
 	path, _ := savedAccount(t, "old@example.com", "https://ca.example.com/directory")
 
-	user := &acmeUser{email: "new@example.com", directory: "https://ca.example.com/directory"}
+	user := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "new@example.com",
+		directory: "https://ca.example.com/directory",
+	}
 	require.NoError(t, user.load(path))
 
 	r := &fakeRegistrar{err: errors.New("denied")}
@@ -653,8 +698,9 @@ func Test_LegoSupplier_Connect_errorsIfDirectoryIsUnavailable(t *testing.T) {
 
 	s, err := NewLegoSupplier(
 		&LegoSupplierConfig{
-			Path:   filepath.Join(t.TempDir(), "user.pem"),
-			DirUrl: directory.URL,
+			Path:           filepath.Join(t.TempDir(), "user.pem"),
+			DirUrl:         directory.URL,
+			AccountKeyType: certcrypto.EC384,
 		},
 	)
 	require.NoError(t, err)
@@ -721,4 +767,100 @@ func Test_ParseResolvers(t *testing.T) {
 			assert.Equal(t, tt.want, ParseResolvers(tt.input))
 		})
 	}
+}
+
+func Test_acmeUser_load_generatesKeyOfConfiguredType(t *testing.T) {
+	user := &acmeUser{keyType: certcrypto.MLDSA44}
+	require.NoError(t, user.load(filepath.Join(t.TempDir(), "user.json")))
+
+	keyType, err := certcrypto.GetPrivateKeyType(user.GetPrivateKey())
+	require.NoError(t, err)
+	assert.Equal(t, certcrypto.MLDSA44, keyType)
+}
+
+func Test_acmeUser_ensureAccount_rollsOverKeyOfDifferentType(t *testing.T) {
+	path, oldKey := savedAccount(t, "test@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+		keyType:   certcrypto.MLDSA44,
+	}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{err: errors.New("should not be called")}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.False(t, r.registered)
+	require.NotNil(t, r.rolledOver)
+	assert.Equal(t, r.rolledOver, user.GetPrivateKey())
+	assert.NotEqual(t, oldKey, user.GetPrivateKey())
+
+	reloaded := &acmeUser{
+		keyType:   certcrypto.EC384,
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+	}
+	require.NoError(t, reloaded.load(path))
+	keyType, err := certcrypto.GetPrivateKeyType(reloaded.GetPrivateKey())
+	require.NoError(t, err)
+	assert.Equal(t, certcrypto.MLDSA44, keyType)
+	assert.Equal(t, "https://ca.example.com/acme/reg/1", reloaded.GetRegistration().Location)
+}
+
+func Test_acmeUser_ensureAccount_keepsKeyIfRolloverFails(t *testing.T) {
+	path, oldKey := savedAccount(t, "test@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+		keyType:   certcrypto.EC256,
+	}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{rolloverErr: errors.New("refused")}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.Equal(t, oldKey, user.GetPrivateKey())
+
+	reloaded := &acmeUser{keyType: certcrypto.EC384}
+	require.NoError(t, reloaded.load(path))
+	assert.Equal(t, oldKey, reloaded.GetPrivateKey())
+}
+
+func Test_acmeUser_ensureAccount_doesNotRollOverKeyOfConfiguredType(t *testing.T) {
+	path, oldKey := savedAccount(t, "test@example.com", "https://ca.example.com/directory")
+
+	user := &acmeUser{
+		email:     "test@example.com",
+		directory: "https://ca.example.com/directory",
+		keyType:   certcrypto.EC384,
+	}
+	require.NoError(t, user.load(path))
+
+	r := &fakeRegistrar{}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.Nil(t, r.rolledOver)
+	assert.Equal(t, oldKey, user.GetPrivateKey())
+}
+
+func Test_acmeUser_ensureAccount_registersWithConfiguredKeyTypeWhenDirectoryChanges(t *testing.T) {
+	path, oldKey := savedAccount(t, "test@example.com", "https://staging.example.com/directory")
+
+	user := &acmeUser{
+		email:     "test@example.com",
+		directory: "https://prod.example.com/directory",
+		keyType:   certcrypto.EC256,
+	}
+	require.NoError(t, user.load(path))
+	assert.NotEqual(t, oldKey, user.GetPrivateKey())
+
+	r := &fakeRegistrar{
+		res: &acme.ExtendedAccount{Location: "https://prod.example.com/acme/reg/2"},
+	}
+	require.NoError(t, user.ensureAccount(t.Context(), r, path))
+	assert.True(t, r.registered)
+	assert.Nil(t, r.rolledOver)
+
+	keyType, err := certcrypto.GetPrivateKeyType(user.GetPrivateKey())
+	require.NoError(t, err)
+	assert.Equal(t, certcrypto.EC256, keyType)
 }

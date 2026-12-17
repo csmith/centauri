@@ -3,9 +3,6 @@ package certificate
 import (
 	"context"
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -40,6 +37,7 @@ type registrar interface {
 		options registration.RegisterEABOptions,
 	) (*acme.ExtendedAccount, error)
 	UpdateRegistration(ctx context.Context, options registration.RegisterOptions) (*acme.ExtendedAccount, error)
+	KeyRollover(ctx context.Context, newKey crypto.Signer) error
 }
 
 // certifier is the surface we use to interact with lego's certificate issuance API.
@@ -74,6 +72,9 @@ type LegoSupplierConfig struct {
 	Profile string
 	// KeyType is the type of key to use when generating a certificate.
 	KeyType certcrypto.KeyType
+	// AccountKeyType is the type of key to use for the ACME account. A saved account with a different type of
+	// key has it replaced.
+	AccountKeyType certcrypto.KeyType
 	// DnsProvider is the DNS-01 challenge provider that will verify domain ownership.
 	DnsProvider challenge.Provider
 	// DisablePropagationCheck instructs the lego client to not bother checking for DNS propagation.
@@ -114,6 +115,7 @@ func NewLegoSupplier(config *LegoSupplierConfig) (*LegoSupplier, error) {
 	user := &acmeUser{
 		email:     config.Email,
 		directory: config.DirUrl,
+		keyType:   config.AccountKeyType,
 		eabKid:    config.ExternalAccountKid,
 		eabHmac:   config.ExternalAccountHmac,
 	}
@@ -405,6 +407,7 @@ type acmeUser struct {
 	directory string
 	account   *acme.ExtendedAccount
 	key       crypto.Signer
+	keyType   certcrypto.KeyType
 	eabKid    string
 	eabHmac   string
 
@@ -443,15 +446,8 @@ func (a *acmeUser) GetPrivateKey() crypto.Signer {
 func (a *acmeUser) load(path string) error {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		// No saved data, let's just create a new private key
 		slog.Info("No saved user details found, creating a new private key")
-		privateKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-		if err != nil {
-			return fmt.Errorf("unable to generate private key: %w", err)
-		}
-
-		a.key = privateKey
-		return nil
+		return a.generateKey()
 	} else if err != nil {
 		return fmt.Errorf("unable to read saved user data from '%s': %w", path, err)
 	}
@@ -472,10 +468,13 @@ func (a *acmeUser) load(path string) error {
 
 	if saved.Directory != "" && saved.Directory != a.directory {
 		slog.Info(
-			"Saved ACME account is for a different directory, registering a new one with the same key",
+			"Saved ACME account is for a different directory, registering a new one",
 			"saved", saved.Directory,
 			"configured", a.directory,
 		)
+		if !a.hasConfiguredKeyType() {
+			return a.generateKey()
+		}
 		return nil
 	}
 
@@ -500,6 +499,45 @@ func (a *acmeUser) ensureAccount(ctx context.Context, registrar registrar, path 
 	case a.savedDirectory == "":
 		a.use(path, a.account)
 	}
+
+	if !a.hasConfiguredKeyType() {
+		a.rollover(ctx, registrar, path)
+	}
+	return nil
+}
+
+// rollover replaces the account's key with a new one of the configured type. Failures are logged, and the
+// existing key is kept.
+func (a *acmeUser) rollover(ctx context.Context, registrar registrar, path string) {
+	slog.Info("Changing ACME account key", "keyType", a.keyType)
+	newKey, err := certcrypto.GeneratePrivateKey(a.keyType)
+	if err != nil {
+		slog.Error("Unable to generate new ACME account key, keeping the existing one", "error", err)
+		return
+	}
+
+	if err := registrar.KeyRollover(ctx, newKey); err != nil {
+		slog.Error("Unable to change ACME account key, keeping the existing one", "error", err)
+		return
+	}
+
+	a.key = newKey
+	if err := a.save(path); err != nil {
+		slog.Error("Unable to save ACME account with its new key", "error", err)
+	}
+}
+
+func (a *acmeUser) hasConfiguredKeyType() bool {
+	keyType, err := certcrypto.GetPrivateKeyType(a.key)
+	return err == nil && keyType == a.keyType
+}
+
+func (a *acmeUser) generateKey() error {
+	key, err := certcrypto.GeneratePrivateKey(a.keyType)
+	if err != nil {
+		return fmt.Errorf("unable to generate private key: %w", err)
+	}
+	a.key = key
 	return nil
 }
 

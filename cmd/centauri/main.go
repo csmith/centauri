@@ -114,6 +114,8 @@ var (
 	)
 	acmeDirectory          = flag.String("acme-directory", lego.DirectoryURLLetsEncrypt, "ACME directory to use")
 	acmeProfile            = flag.String("acme-profile", "", "Profile to use when requesting a certificate")
+	acmeKeyType            = flag.String("acme-key-type", "EC384", "Type of key to use for ACME certificates")
+	acmeAccountKeyType     = flag.String("acme-account-key-type", "EC384", "Type of key to use for the ACME account")
 	acmeDisablePropagation = flag.Bool(
 		"acme-disable-propagation-check",
 		false,
@@ -350,6 +352,16 @@ func certProvider(ctx context.Context, onLegoConnected func()) (proxy.Certificat
 		return nil, fmt.Errorf("certificate store error: %v", err)
 	}
 
+	keyType, err := certcrypto.ToKeyType(*acmeKeyType)
+	if err != nil {
+		return nil, fmt.Errorf("invalid ACME key type: %w", err)
+	}
+
+	accountKeyType, err := certcrypto.ToKeyType(*acmeAccountKeyType)
+	if err != nil {
+		return nil, fmt.Errorf("invalid ACME account key type: %w", err)
+	}
+
 	var legoConfig *certificate.LegoSupplierConfig
 	if *dnsProviderName == "" {
 		slog.Warn("Unable to create lego certificate supplier: no DNS provider specified")
@@ -360,7 +372,8 @@ func certProvider(ctx context.Context, onLegoConnected func()) (proxy.Certificat
 			Path:                    *userDataPath,
 			Email:                   *acmeEmail,
 			DirUrl:                  *acmeDirectory,
-			KeyType:                 certcrypto.EC384,
+			KeyType:                 keyType,
+			AccountKeyType:          accountKeyType,
 			DnsProvider:             dnsProvider,
 			DisablePropagationCheck: *acmeDisablePropagation,
 			PropagationDelay:        *acmePropagationDelay,

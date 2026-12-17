@@ -5,8 +5,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rsa"
 	"crypto/tls"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/pem"
 	"flag"
 	"fmt"
@@ -29,6 +31,7 @@ import (
 
 	"chameth.com/centauri/v2/cmd/centauri/testdata"
 	"chameth.com/centauri/v2/internal/frontend"
+	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -731,6 +734,74 @@ func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing
 	}
 
 	assert.Fail(t, "timeout exceeded")
+}
+
+func Test_Run_ObtainsCertificatesUsingAcmeWithConfiguredKeyTypes(t *testing.T) {
+	upstream := startStaticServer(t)
+	p := startPebble(t, "pebble-config.json")
+	userPath := filepath.Join(t.TempDir(), "user.pem")
+
+	c := startCentauri(t, map[string]string{
+		"CONFIG":                          writeConfig(t, "simple-proxy.conf", "UPSTREAM", upstream),
+		"PROVIDER":                        "lego",
+		"DNS_PROVIDER":                    "exec",
+		"EXEC_PATH":                       testdata.Path("update.sh"),
+		"ACME_EMAIL":                      "test@example.com",
+		"ACME_DIRECTORY":                  p.directory,
+		"ACME_KEY_TYPE":                   "rsa2048",
+		"ACME_ACCOUNT_KEY_TYPE":           "ec256",
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS": p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK":  "true",
+		"USER_DATA":                       userPath,
+		"CERTIFICATE_STORE":               filepath.Join(t.TempDir(), "certs.json"),
+		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
+	})
+
+	start := time.Now()
+	for time.Since(start) < time.Minute {
+		time.Sleep(2 * time.Second)
+
+		res, err := proxyGet(c.httpsPort, "https://example.com/test")
+		if err != nil && strings.Contains(err.Error(), "tls: unrecognized name") {
+			slog.Warn("Centauri isn't serving a cert yet, waiting...")
+			continue
+		}
+
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		assert.IsType(t, &rsa.PublicKey{}, res.TLS.PeerCertificates[0].PublicKey)
+
+		b, err := os.ReadFile(userPath)
+		require.NoError(t, err)
+		var saved struct{ Key string }
+		require.NoError(t, json.Unmarshal(b, &saved))
+		key, err := certcrypto.ParsePEMPrivateKey([]byte(saved.Key))
+		require.NoError(t, err)
+		keyType, err := certcrypto.GetPrivateKeyType(key)
+		require.NoError(t, err)
+		assert.Equal(t, certcrypto.EC256, keyType)
+		return
+	}
+
+	assert.Fail(t, "timeout exceeded")
+}
+
+func Test_Run_ErrorsIfKeyTypeIsUnknown(t *testing.T) {
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"CONFIG":            writeConfig(t, "simple-proxy.conf", "UPSTREAM", "localhost:1"),
+		"ACME_KEY_TYPE":     "rsa1024",
+		"CERTIFICATE_STORE": filepath.Join(t.TempDir(), "certs.json"),
+	})
+	assert.ErrorContains(t, err, "invalid ACME key type")
+}
+
+func Test_Run_ErrorsIfAccountKeyTypeIsUnknown(t *testing.T) {
+	err := runTest(make(chan os.Signal, 1), map[string]string{
+		"CONFIG":                writeConfig(t, "simple-proxy.conf", "UPSTREAM", "localhost:1"),
+		"ACME_ACCOUNT_KEY_TYPE": "ec521",
+		"CERTIFICATE_STORE":     filepath.Join(t.TempDir(), "certs.json"),
+	})
+	assert.ErrorContains(t, err, "invalid ACME account key type")
 }
 
 func Test_Run_ErrorsIfDnsProviderCannotBeCreated(t *testing.T) {

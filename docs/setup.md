@@ -475,6 +475,24 @@ The profile to use when requesting a certificate. The valid options depend
 on the ACME server being used. See, e.g., 
 [the documentation for Let's Encrypt](https://letsencrypt.org/docs/profiles/).
 
+### `ACME_KEY_TYPE`
+
+- **Default**: `EC384`
+
+The type of key to use for certificates obtained from the ACME server:
+`EC256`, `EC384`, `RSA2048`, `RSA3072`, `RSA4096`, `RSA8192`, `MLDSA44`,
+`MLDSA65` or `MLDSA87`. Changing it applies to each certificate when it's
+next renewed. Some ACME profiles only accept particular key types.
+
+### `ACME_ACCOUNT_KEY_TYPE`
+
+- **Default**: `EC384`
+
+The type of key to use for the ACME account, from the same options as
+`ACME_KEY_TYPE`. If an existing account has a different type of key,
+Centauri changes it using ACME key rollover; if that fails, the existing
+key is kept.
+
 ### `ACME_EXTERNAL_KID`
 
 - **Default**: -
