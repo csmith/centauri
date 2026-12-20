@@ -10,10 +10,10 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -96,7 +96,7 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 		"PROVIDER":               "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -108,15 +108,19 @@ func Test_Run_NetworkConfigSource_AppliesUpdates(t *testing.T) {
 
 	configUpdateChan <- []byte("route example.com\n    upstream " + upstream2 + "\n")
 
-	time.Sleep(2 * time.Second)
+	waitFor(t, "the updated route", func() bool {
+		res, err := proxyGet(c.httpsPort, "https://example.com/test")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, res.StatusCode)
 
-	res, err = proxyGet(c.httpsPort, "https://example.com/test")
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, res.StatusCode)
-
-	b, _ = io.ReadAll(res.Body)
-	res.Body.Close()
-	assert.Contains(t, string(b), "This is the upstream on "+upstream2)
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if strings.Contains(string(b), "This is the upstream on "+upstream1) {
+			return false
+		}
+		assert.Contains(t, string(b), "This is the upstream on "+upstream2)
+		return true
+	})
 
 	c.stop(t)
 	close(configUpdateChan)
@@ -143,7 +147,7 @@ func Test_Run_ProxiesToUpstream(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -161,7 +165,7 @@ func Test_Run_SendsXForwardedHeadersToUpstream(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -182,7 +186,7 @@ func Test_Run_TrustedDownstreams_PreservesHeadersFromTrustedSource(t *testing.T)
 		"TRUSTED_DOWNSTREAMS": "127.0.0.0/8",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
@@ -216,7 +220,7 @@ func Test_Run_TrustedDownstreams_ReplacesHeadersFromUntrustedSource(t *testing.T
 		"TRUSTED_DOWNSTREAMS": "192.168.1.0/24",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
@@ -248,7 +252,7 @@ func Test_Run_IgnoresBadHeadersFromClients(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/test", nil)
 	require.NoError(t, err)
@@ -295,7 +299,7 @@ func Test_Run_SendsErrorToClientIfUpstreamUnreachable(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -325,7 +329,7 @@ func Test_Run_ReturnsBadGatewayForUnknownHosts(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	conn, err := tls.Dial(
 		"tcp",
@@ -357,7 +361,7 @@ func Test_Run_OnError_ServesErrorPageFromUpstream(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -380,7 +384,7 @@ func Test_Run_OnError_DoesNotPassClientForwardedHeadersForRejectedUpgrade(t *tes
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	conn, err := tls.Dial(
 		"tcp",
@@ -431,7 +435,7 @@ func Test_Run_OnError_FollowsRedirectFromErrorUpstream(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -476,7 +480,7 @@ func Test_Run_OnError_DoesNotFollowRedirectToUnconfiguredHost(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -505,7 +509,7 @@ func Test_Run_OnError_PassesHeadersFromErrorUpstream(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -528,7 +532,7 @@ func Test_Run_ReloadsConfigOnHUP(t *testing.T) {
 
 	c := startCentauri(t, map[string]string{"CONFIG": configPath, "PROVIDER": "selfsigned"})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	// Make sure we're using the "bad" config
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
@@ -542,12 +546,18 @@ func Test_Run_ReloadsConfigOnHUP(t *testing.T) {
 
 	// Send a HUP
 	c.signals <- syscall.SIGHUP
-	time.Sleep(2 * time.Second)
 
 	// Now the same request should work
-	res, err = proxyGet(c.httpsPort, "https://example.com/test")
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, res.StatusCode)
+	waitFor(t, "the reloaded config", func() bool {
+		res, err := proxyGet(c.httpsPort, "https://example.com/test")
+		require.NoError(t, err)
+		res.Body.Close()
+		if res.StatusCode == http.StatusBadGateway {
+			return false
+		}
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		return true
+	})
 }
 
 func Test_Run_ObtainsCertificatesUsingAcme(t *testing.T) {
@@ -581,24 +591,12 @@ func Test_Run_ObtainsCertificatesUsingAcme(t *testing.T) {
 		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
 	})
 
-	start := time.Now()
-	for time.Since(start) < time.Minute {
-		time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
-		res, err := proxyGet(c.httpsPort, "https://example.com/test")
-		if err != nil && strings.Contains(err.Error(), "tls: unrecognized name") {
-			slog.Warn("Centauri isn't serving a cert yet, waiting...")
-			continue
-		}
-
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
-
-		return
-	}
-
-	assert.Fail(t, "timeout exceeded")
+	res, err := proxyGet(c.httpsPort, "https://example.com/test")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
 }
 
 func Test_Run_ObtainsCertificatesUsingAcmeWithExternalAccountBinding(t *testing.T) {
@@ -634,24 +632,12 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithExternalAccountBinding(t *testing.
 		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
 	})
 
-	start := time.Now()
-	for time.Since(start) < time.Minute {
-		time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
-		res, err := proxyGet(c.httpsPort, "https://example.com/test")
-		if err != nil && strings.Contains(err.Error(), "tls: unrecognized name") {
-			slog.Warn("Centauri isn't serving a cert yet, waiting...")
-			continue
-		}
-
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
-
-		return
-	}
-
-	assert.Fail(t, "timeout exceeded")
+	res, err := proxyGet(c.httpsPort, "https://example.com/test")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
 }
 
 func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing.T) {
@@ -715,25 +701,13 @@ func Test_Run_ObtainsCertificatesUsingAcmeAfterInitialConnectionFails(t *testing
 		) + directoryCa,
 	})
 
-	start := time.Now()
-	for time.Since(start) < time.Minute {
-		time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
-		res, err := proxyGet(c.httpsPort, "https://example.com/test")
-		if err != nil && strings.Contains(err.Error(), "tls: unrecognized name") {
-			slog.Warn("Centauri isn't serving a cert yet, waiting...")
-			continue
-		}
-
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
-		assert.True(t, directoryRequested.Load())
-
-		return
-	}
-
-	assert.Fail(t, "timeout exceeded")
+	res, err := proxyGet(c.httpsPort, "https://example.com/test")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Contains(t, res.TLS.PeerCertificates[0].Issuer.CommonName, "Pebble Intermediate CA")
+	assert.True(t, directoryRequested.Load())
 }
 
 func Test_Run_ObtainsCertificatesUsingAcmeWithConfiguredKeyTypes(t *testing.T) {
@@ -757,33 +731,22 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithConfiguredKeyTypes(t *testing.T) {
 		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
 	})
 
-	start := time.Now()
-	for time.Since(start) < time.Minute {
-		time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
-		res, err := proxyGet(c.httpsPort, "https://example.com/test")
-		if err != nil && strings.Contains(err.Error(), "tls: unrecognized name") {
-			slog.Warn("Centauri isn't serving a cert yet, waiting...")
-			continue
-		}
+	res, err := proxyGet(c.httpsPort, "https://example.com/test")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	assert.IsType(t, &rsa.PublicKey{}, res.TLS.PeerCertificates[0].PublicKey)
 
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.IsType(t, &rsa.PublicKey{}, res.TLS.PeerCertificates[0].PublicKey)
-
-		b, err := os.ReadFile(userPath)
-		require.NoError(t, err)
-		var saved struct{ Key string }
-		require.NoError(t, json.Unmarshal(b, &saved))
-		key, err := certcrypto.ParsePEMPrivateKey([]byte(saved.Key))
-		require.NoError(t, err)
-		keyType, err := certcrypto.GetPrivateKeyType(key)
-		require.NoError(t, err)
-		assert.Equal(t, certcrypto.EC256, keyType)
-		return
-	}
-
-	assert.Fail(t, "timeout exceeded")
+	b, err := os.ReadFile(userPath)
+	require.NoError(t, err)
+	var saved struct{ Key string }
+	require.NoError(t, json.Unmarshal(b, &saved))
+	key, err := certcrypto.ParsePEMPrivateKey([]byte(saved.Key))
+	require.NoError(t, err)
+	keyType, err := certcrypto.GetPrivateKeyType(key)
+	require.NoError(t, err)
+	assert.Equal(t, certcrypto.EC256, keyType)
 }
 
 func Test_Run_ErrorsIfKeyTypeIsUnknown(t *testing.T) {
@@ -883,7 +846,7 @@ func Test_Run_RedirectsToPrimaryDomain(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	// Test HTTPS redirect from www.example.com to example.com
 	res, err := proxyGet(c.httpsPort, "https://www.example.com/test?param=value")
@@ -909,7 +872,7 @@ func Test_Run_UsesSubjectForCertificateNames(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	res, err := proxyGet(c.httpsPort, "https://example.com/test")
 	require.NoError(t, err)
@@ -932,7 +895,7 @@ func Test_Run_RedirectsHttpToHttps(t *testing.T) {
 		"PROVIDER": "selfsigned",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	// Test HTTP to HTTPS redirect
 	res, err := getClientProxy(c.httpPort).Get("http://example.com/test?param=value")
@@ -963,7 +926,7 @@ func Test_Run_ClosesIdleConnections(t *testing.T) {
 		"IDLE_TIMEOUT": "100ms",
 	})
 
-	time.Sleep(2 * time.Second)
+	c.waitReady(t, "example.com")
 
 	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", c.httpPort))
 	require.NoError(t, err)
@@ -1010,7 +973,8 @@ type centauri struct {
 	httpsPort int
 	signals   chan os.Signal
 	stopOnce  sync.Once
-	result    chan error
+	done      chan struct{}
+	err       error
 }
 
 // startCentauri runs Centauri with the TCP frontend listening on free ports. It is stopped when the test
@@ -1021,7 +985,7 @@ func startCentauri(t *testing.T, cfg map[string]string) *centauri {
 		httpPort:  ports[0],
 		httpsPort: ports[1],
 		signals:   make(chan os.Signal, 1),
-		result:    make(chan error, 1),
+		done:      make(chan struct{}),
 	}
 
 	env := map[string]string{}
@@ -1030,30 +994,76 @@ func startCentauri(t *testing.T, cfg map[string]string) *centauri {
 	env["HTTP_PORT"] = strconv.Itoa(c.httpPort)
 	env["HTTPS_PORT"] = strconv.Itoa(c.httpsPort)
 	go func() {
-		c.result <- runTest(c.signals, env)
+		defer close(c.done)
+		c.err = runTest(c.signals, env)
 	}()
 
 	t.Cleanup(func() { c.stop(t) })
 	return c
 }
 
+// waitReady waits until Centauri is listening on both ports and completes a TLS handshake for serverName,
+// which it only does once the route is installed and has a certificate.
+func (c *centauri) waitReady(t *testing.T, serverName string) {
+	t.Helper()
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	waitFor(t, "centauri to serve "+serverName, func() bool {
+		select {
+		case <-c.done:
+			require.FailNow(t, "centauri exited before it was ready", "error: %v", c.err)
+		default:
+		}
+
+		conn, err := dialer.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", c.httpPort))
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return false
+		}
+		require.NoError(t, err)
+		_ = conn.Close()
+
+		tlsConn, err := tls.DialWithDialer(
+			dialer,
+			"tcp",
+			fmt.Sprintf("127.0.0.1:%d", c.httpsPort),
+			&tls.Config{ServerName: serverName, InsecureSkipVerify: true},
+		)
+		if errors.Is(err, syscall.ECONNREFUSED) ||
+			(err != nil && strings.Contains(err.Error(), "tls: unrecognized name")) {
+			return false
+		}
+		require.NoError(t, err)
+		_ = tlsConn.Close()
+		return true
+	})
+}
+
 func (c *centauri) stop(t *testing.T) {
 	c.stopOnce.Do(func() {
 		select {
 		case c.signals <- os.Interrupt:
-		case err := <-c.result:
-			// Centauri already exited of its own accord.
-			require.NoError(t, err)
-			return
+		case <-c.done:
 		}
 
 		select {
-		case err := <-c.result:
-			require.NoError(t, err)
+		case <-c.done:
+			require.NoError(t, c.err)
 		case <-time.After(30 * time.Second):
 			t.Error("timed out waiting for centauri to stop")
 		}
 	})
+}
+
+// waitFor calls check until it returns true, failing the test if that takes too long. check should only
+// return false in the state being waited out, and fail the test in any other unexpected state.
+func waitFor(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	for !check() {
+		if time.Now().After(deadline) {
+			require.FailNow(t, "timed out waiting for "+what)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // freePorts finds n distinct TCP ports that are currently free.
