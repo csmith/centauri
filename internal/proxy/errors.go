@@ -51,7 +51,7 @@ func (r *Rewriter) replaceWithUpstreamErrorPage(response *http.Response) bool {
 		return false
 	}
 
-	replacement := r.fetchErrorPage(response.StatusCode, response.Request) //nolint:bodyclose // ReverseProxy closes it
+	replacement := r.fetchErrorPage(response.StatusCode, response.Request)
 	if replacement == nil {
 		return false
 	}
