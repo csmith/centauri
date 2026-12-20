@@ -29,6 +29,7 @@ type NetworkSource struct {
 	address              string
 	reconnectInterval    time.Duration
 	initialConfigTimeout time.Duration
+	dial                 func(ctx context.Context, network, address string) (net.Conn, error)
 	cancel               context.CancelFunc
 	done                 chan struct{}
 }
@@ -39,6 +40,7 @@ func NewNetworkSource(address string) *NetworkSource {
 		address:              address,
 		reconnectInterval:    defaultReconnectInterval,
 		initialConfigTimeout: defaultInitialConfigTimeout,
+		dial:                 (&net.Dialer{}).DialContext,
 	}
 }
 
@@ -47,8 +49,7 @@ func (n *NetworkSource) Start(ctx context.Context, updateRoutes RouteUpdater, er
 		return errors.New("address must be specified when using network config source")
 	}
 
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "tcp", n.address)
+	conn, err := n.dial(ctx, "tcp", n.address)
 	if err != nil {
 		return fmt.Errorf("failed to connect to config server: %w", err)
 	}
@@ -154,8 +155,7 @@ func (n *NetworkSource) reconnect(ctx context.Context) (net.Conn, error) {
 		return nil, ctx.Err()
 	}
 
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "tcp", n.address)
+	conn, err := n.dial(ctx, "tcp", n.address)
 	if err != nil {
 		return nil, err
 	}

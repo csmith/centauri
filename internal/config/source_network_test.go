@@ -3,9 +3,12 @@ package config
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"chameth.com/centauri/v2/internal/proxy"
@@ -34,9 +37,35 @@ func writeConfigFrame(conn net.Conn, payload []byte) error {
 	return err
 }
 
+// pipeDialer connects the source to in-memory pipes, handing the server end of each to the test.
+type pipeDialer struct {
+	t       *testing.T
+	conns   chan net.Conn
+	refused atomic.Bool
+}
+
+func newPipeSource(t *testing.T) (*NetworkSource, *pipeDialer) {
+	t.Helper()
+	d := &pipeDialer{t: t, conns: make(chan net.Conn, 10)}
+	source := NewNetworkSource("config.test:1234")
+	source.dial = d.dial
+	return source, d
+}
+
+func (d *pipeDialer) dial(_ context.Context, _, _ string) (net.Conn, error) {
+	if d.refused.Load() {
+		return nil, errors.New("connection refused")
+	}
+	client, server := net.Pipe()
+	d.t.Cleanup(func() { _ = server.Close() })
+	d.conns <- server
+	return client, nil
+}
+
 func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
+	defer listener.Close()
 
 	serverDone := make(chan struct{})
 	go func() {
@@ -49,8 +78,9 @@ func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 
 		assert.NoError(t, writeConfigFrame(conn, []byte(validFileConfig)))
 
-		// Keep connection open briefly
-		time.Sleep(100 * time.Millisecond)
+		// Hold the connection until the source closes it.
+		_, err = io.Copy(io.Discard, conn)
+		assert.NoError(t, err)
 	}()
 
 	source := NewNetworkSource(listener.Addr().String())
@@ -64,98 +94,81 @@ func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 	}
 
 	errChan := make(chan error, 1)
-	err = source.Start(t.Context(), updateRoutes, errChan)
-	require.NoError(t, err)
-	defer func() {
-		// Close listener first so the background goroutine can't reconnect,
-		// then stop the source and wait for the goroutine to exit.
-		listener.Close()
-		source.Stop(t.Context())
-		select {
-		case <-errChan:
-		case <-time.After(500 * time.Millisecond):
-		}
-	}()
+	require.NoError(t, source.Start(t.Context(), updateRoutes, errChan))
 
 	select {
 	case <-routesCalled:
-		// Success
 	case err := <-errChan:
 		t.Fatalf("Unexpected error: %v", err)
-	case <-time.After(2 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("Timeout waiting for routes to be updated")
 	}
 
-	<-serverDone
+	stopCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	source.Stop(stopCtx)
+	require.NoError(t, stopCtx.Err(), "Stop should return once the source has finished")
+
+	select {
+	case <-serverDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop didn't close the connection")
+	}
+	assert.Empty(t, errChan)
 }
 
 func Test_NetworkSource_ErrorsOnInvalidMagicBytes(t *testing.T) {
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
 
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		defer source.Stop(t.Context())
+
+		server := <-d.conns
+		d.refused.Store(true)
+		_, err := server.Write([]byte("INVALID!"))
+		require.NoError(t, err)
+
+		// Without the check, the source would wait for the rest of the frame until the initial
+		// config timeout.
+		time.Sleep(source.reconnectInterval)
+		synctest.Wait()
+		select {
+		case err := <-errChan:
+			require.ErrorContains(t, err, "failed to reconnect")
+		default:
+			t.Fatal("the source didn't reject the magic bytes straight away")
 		}
-		defer conn.Close()
-
-		// Send invalid magic bytes
-		_, _ = conn.Write([]byte("INVALID!"))
-
-		// Close listener immediately so reconnection will fail
-		listener.Close()
-	}()
-
-	source := NewNetworkSource(listener.Addr().String())
-
-	errChan := make(chan error, 1)
-	err = source.Start(t.Context(), noopUpdater, errChan)
-	require.NoError(t, err)
-	defer source.Stop(t.Context())
-
-	select {
-	case err := <-errChan:
-		require.ErrorContains(t, err, "failed to reconnect")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Expected error for invalid magic bytes")
-	}
+	})
 }
 
 func Test_NetworkSource_ErrorsOnUnsupportedVersion(t *testing.T) {
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
 
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		defer source.Stop(t.Context())
+
+		server := <-d.conns
+		d.refused.Store(true)
+		_, err := server.Write([]byte(magicBytes))
+		require.NoError(t, err)
+		_, err = server.Write([]byte{0x00, 0x00, 0x00, 0x99})
+		require.NoError(t, err)
+
+		// Without the check, the source would wait for the rest of the frame until the initial
+		// config timeout.
+		time.Sleep(source.reconnectInterval)
+		synctest.Wait()
+		select {
+		case err := <-errChan:
+			require.ErrorContains(t, err, "failed to reconnect")
+		default:
+			t.Fatal("the source didn't reject the version straight away")
 		}
-		defer conn.Close()
-
-		// Send valid magic bytes
-		_, _ = conn.Write([]byte(magicBytes))
-
-		// Send unsupported version (0x00 0x00 0x00 0x99)
-		_, _ = conn.Write([]byte{0x00, 0x00, 0x00, 0x99})
-
-		// Close listener immediately so reconnection will fail
-		listener.Close()
-	}()
-
-	source := NewNetworkSource(listener.Addr().String())
-
-	errChan := make(chan error, 1)
-	err = source.Start(t.Context(), noopUpdater, errChan)
-	require.NoError(t, err)
-	defer source.Stop(t.Context())
-
-	select {
-	case err := <-errChan:
-		require.ErrorContains(t, err, "failed to reconnect")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Expected error for unsupported version")
-	}
+	})
 }
 
 func Test_NetworkSource_RequiresAddress(t *testing.T) {
@@ -166,142 +179,101 @@ func Test_NetworkSource_RequiresAddress(t *testing.T) {
 }
 
 func Test_NetworkSource_InitialConfigTimeout(t *testing.T) {
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer listener.Close()
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
 
-	stopServer := make(chan struct{})
-	defer close(stopServer)
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		defer source.Stop(t.Context())
 
-	acceptCount := 0
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			acceptCount++
-			go func(c net.Conn) {
-				defer c.Close()
-				// Don't send anything, just wait for test to finish or timeout
-				select {
-				case <-stopServer:
-				case <-time.After(15 * time.Second):
-				}
-			}(conn)
-			// After second connection, stop accepting
-			if acceptCount >= 2 {
-				return
-			}
+		<-d.conns
+
+		time.Sleep(source.initialConfigTimeout - time.Nanosecond)
+		synctest.Wait()
+		assert.Empty(t, d.conns, "gave up on the first connection before the timeout")
+
+		<-d.conns
+
+		require.ErrorContains(t, <-errChan, "failed to read config after reconnection")
+	})
+}
+
+func Test_NetworkSource_AppliesConfigAfterReconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
+
+		updates := make(chan []*proxy.Route, 1)
+		updateRoutes := func(_ context.Context, routes []*proxy.Route, _ *proxy.Route) {
+			updates <- routes
 		}
-	}()
 
-	source := NewNetworkSource(listener.Addr().String())
-	source.initialConfigTimeout = 50 * time.Millisecond
-	source.reconnectInterval = 10 * time.Millisecond
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), updateRoutes, errChan))
+		defer source.Stop(t.Context())
 
-	errChan := make(chan error, 1)
-	err = source.Start(t.Context(), noopUpdater, errChan)
-	require.NoError(t, err)
-	defer source.Stop(t.Context())
+		first := <-d.conns
+		require.NoError(t, writeConfigFrame(first, []byte(validFileConfig)))
+		assert.Len(t, <-updates, 1)
+		// Pipes refuse deadlines once closed, so let the source go back to reading first.
+		synctest.Wait()
+		require.NoError(t, first.Close())
 
-	select {
-	case err := <-errChan:
-		require.ErrorContains(t, err, "failed to read config after reconnection")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Expected timeout for initial config read")
-	}
+		second := <-d.conns
+		require.NoError(
+			t,
+			writeConfigFrame(second, []byte(validFileConfig+"route other.com\n    upstream 127.0.0.1:8081\n")),
+		)
+		assert.Len(t, <-updates, 2)
+
+		synctest.Wait()
+		assert.Empty(t, errChan)
+	})
 }
 
 func Test_NetworkSource_StopClosesReconnectedConnection(t *testing.T) {
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer listener.Close()
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
 
-	reconnected := make(chan net.Conn, 1)
-	go func() {
-		first, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		_ = first.Close()
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
 
-		second, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		reconnected <- second
-	}()
+		first := <-d.conns
+		// Pipes refuse deadlines once closed, so let the source start reading first.
+		synctest.Wait()
+		require.NoError(t, first.Close())
 
-	source := NewNetworkSource(listener.Addr().String())
-	source.reconnectInterval = 10 * time.Millisecond
+		second := <-d.conns
+		synctest.Wait()
 
-	errChan := make(chan error, 1)
-	require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		source.Stop(t.Context())
 
-	var conn net.Conn
-	select {
-	case conn = <-reconnected:
-		defer conn.Close()
-	case err := <-errChan:
-		t.Fatalf("Unexpected error: %v", err)
-	case <-time.After(2 * time.Second):
-		t.Fatal("Timeout waiting for reconnection")
-	}
-
-	stopCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	source.Stop(stopCtx)
-	require.NoError(t, stopCtx.Err(), "Stop should return once the source has finished")
-
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
-	_, err = conn.Read(make([]byte, 1))
-	require.ErrorIs(t, err, io.EOF, "reconnected connection should be closed by Stop")
-	assert.Empty(t, errChan)
+		_, err := second.Read(make([]byte, 1))
+		require.ErrorIs(t, err, io.EOF, "reconnected connection should be closed by Stop")
+		assert.Empty(t, errChan)
+	})
 }
 
 func Test_NetworkSource_StopDuringReconnectDoesNotConnect(t *testing.T) {
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer listener.Close()
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
 
-	firstClosed := make(chan struct{})
-	accepted := make(chan struct{}, 1)
-	go func() {
-		first, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		_ = first.Close()
-		close(firstClosed)
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
 
-		second, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		_ = second.Close()
-		accepted <- struct{}{}
-	}()
+		first := <-d.conns
+		// Pipes refuse deadlines once closed, so let the source start reading first.
+		synctest.Wait()
+		require.NoError(t, first.Close())
 
-	source := NewNetworkSource(listener.Addr().String())
-	source.reconnectInterval = time.Hour
+		// Once everything is blocked, the source can only be waiting to reconnect.
+		synctest.Wait()
+		require.Empty(t, d.conns)
 
-	errChan := make(chan error, 1)
-	require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		source.Stop(t.Context())
 
-	<-firstClosed
-	// Give the source a chance to notice the closed connection and start waiting to reconnect.
-	time.Sleep(50 * time.Millisecond)
-
-	stopCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	source.Stop(stopCtx)
-	require.NoError(t, stopCtx.Err(), "Stop should interrupt the reconnect wait")
-
-	select {
-	case <-accepted:
-		t.Fatal("Source reconnected after being stopped")
-	case <-time.After(100 * time.Millisecond):
-	}
-	assert.Empty(t, errChan)
+		time.Sleep(2 * source.reconnectInterval)
+		synctest.Wait()
+		assert.Empty(t, d.conns, "source reconnected after being stopped")
+		assert.Empty(t, errChan)
+	})
 }
