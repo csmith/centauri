@@ -10,7 +10,7 @@ require (
 	github.com/csmith/slogflags v1.2.0
 	github.com/go-acme/lego/v5 v5.10.3
 	github.com/prometheus/client_golang v1.25.0
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/redis/go-redis/v9 v9.24.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
