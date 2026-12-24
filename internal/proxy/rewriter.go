@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"strings"
+	"syscall"
 )
 
 // ParseCIDRList parses a comma-separated list of CIDR ranges, as accepted by the trusted-downstreams
@@ -119,7 +120,19 @@ func (r *Rewriter) RewriteError(
 			return
 		}
 
-		slog.Warn("Failed to connect to upstream", "host", req.Host, "error", err)
+		decision := DecisionFromContext(req.Context())
+		routeName := ""
+		if route := decision.Route(); route != nil {
+			routeName = route.Domains[0]
+		}
+		slog.Warn(
+			"Failed to proxy request to upstream",
+			"host", req.Host,
+			"route", routeName,
+			"upstream", decision.Upstream().Host,
+			"reason", failureReason(req, err),
+			"error", err,
+		)
 
 		if r.serveUpstreamErrorPage(writer, req, http.StatusBadGateway) {
 			return
@@ -127,6 +140,27 @@ func (r *Rewriter) RewriteError(
 
 		r.rewriteHeaders(writer.Header(), req)
 		fn(writer, req, err)
+	}
+}
+
+func failureReason(req *http.Request, err error) string {
+	var dnsErr *net.DNSError
+	var netErr net.Error
+	var opErr *net.OpError
+	switch {
+	case !isSanitised(req.Context()), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrDialNotAllowed):
+		return "request not sent"
+	// DNS errors can also be timeouts, so must be checked for first.
+	case errors.As(err, &dnsErr):
+		return "name resolution failed"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return "timed out"
+	case errors.As(err, &opErr) && opErr.Op == "dial":
+		return "connection failed"
+	default:
+		return "response failed"
 	}
 }
 

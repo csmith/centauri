@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Warnings about failed upstream requests now include the route, the upstream
+  and the reason for the failure
+
 ## 2.13.0 - 2026-12-18
 
 - Stored certificates from before 2.7.0, which have no provider recorded, are

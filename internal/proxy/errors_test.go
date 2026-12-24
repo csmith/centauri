@@ -3,9 +3,17 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"os"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -277,6 +285,7 @@ func Test_Rewriter_RewriteError_ServesFromErrorUpstream(t *testing.T) {
 	defer errorUpstream.Close()
 
 	route := &Route{
+		Domains: []string{"example.com"},
 		Upstreams: []Upstream{
 			{Host: "upstream:8080"},
 		},
@@ -306,6 +315,7 @@ func Test_Rewriter_RewriteError_ServesFromErrorUpstream(t *testing.T) {
 
 func Test_Rewriter_RewriteError_FallsBackWithoutMapping(t *testing.T) {
 	route := &Route{
+		Domains: []string{"example.com"},
 		Upstreams: []Upstream{
 			{Host: "upstream:8080"},
 		},
@@ -335,6 +345,7 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 	errorUpstream.Close()
 
 	route := &Route{
+		Domains: []string{"example.com"},
 		Upstreams: []Upstream{
 			{Host: "upstream:8080"},
 		},
@@ -355,6 +366,7 @@ func Test_Rewriter_RewriteError_FallsBackWhenErrorUpstreamUnreachable(t *testing
 
 func Test_Rewriter_RewriteError_SkipsErrorUpstreamWhenClientCancelled(t *testing.T) {
 	route := &Route{
+		Domains: []string{"example.com"},
 		Upstreams: []Upstream{
 			{Host: "upstream:8080"},
 		},
@@ -402,6 +414,7 @@ func Test_Rewriter_RewriteError_UsesErrorUpstreamForUpstreamTimeouts(t *testing.
 	defer errorUpstream.Close()
 
 	route := &Route{
+		Domains: []string{"example.com"},
 		Upstreams: []Upstream{
 			{Host: "upstream:8080"},
 		},
@@ -421,6 +434,146 @@ func Test_Rewriter_RewriteError_UsesErrorUpstreamForUpstreamTimeouts(t *testing.
 
 	assert.Equal(t, http.StatusBadGateway, recorder.Code)
 	assert.Equal(t, "error page", recorder.Body.String())
+}
+
+// captureLogs redirects the default logger to the returned buffer for the duration of the test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
+}
+
+func Test_Rewriter_RewriteError_LogsReason(t *testing.T) {
+	dial := func(err error) error {
+		return &net.OpError{Op: "dial", Net: "tcp", Err: err}
+	}
+
+	tests := []struct {
+		name   string
+		err    error
+		unsent bool
+		reason string
+	}{
+		{
+			name:   "unknown name",
+			err:    dial(&net.DNSError{IsNotFound: true}),
+			reason: "name resolution failed",
+		},
+		{
+			name:   "slow name server",
+			err:    dial(&net.DNSError{IsTimeout: true}),
+			reason: "name resolution failed",
+		},
+		{
+			name:   "refused",
+			err:    dial(os.NewSyscallError("connect", syscall.ECONNREFUSED)),
+			reason: "connection refused",
+		},
+		{
+			name:   "dial timeout",
+			err:    dial(os.ErrDeadlineExceeded),
+			reason: "timed out",
+		},
+		{
+			name:   "deadline",
+			err:    context.DeadlineExceeded,
+			reason: "timed out",
+		},
+		{
+			name:   "unreachable",
+			err:    dial(os.NewSyscallError("connect", syscall.EHOSTUNREACH)),
+			reason: "connection failed",
+		},
+		{
+			name:   "reset",
+			err:    &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)},
+			reason: "response failed",
+		},
+		{
+			name:   "blocked dial",
+			err:    fmt.Errorf("%w: other:80", ErrDialNotAllowed),
+			reason: "request not sent",
+		},
+		{
+			name:   "rejected by proxy",
+			err:    errors.New("invalid protocol"),
+			unsent: true,
+			reason: "request not sent",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			request := newRoutedRequest(
+				t,
+				&Route{
+					Domains: []string{"example.com"},
+					Upstreams: []Upstream{
+						{Host: "upstream:8080"},
+					},
+				},
+				http.MethodGet,
+			)
+			if !tt.unsent {
+				request = request.WithContext(withSanitised(request.Context()))
+			}
+
+			newTestRewriter().RewriteError(
+				func(http.ResponseWriter, *http.Request, error) {},
+			)(httptest.NewRecorder(), request, tt.err)
+
+			var entry map[string]any
+			require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
+			assert.Equal(t, tt.reason, entry["reason"])
+			assert.Equal(t, tt.err.Error(), entry["error"])
+		})
+	}
+}
+
+func Test_Rewriter_RewriteError_LogsRouteAndUpstreamOfDroppedResponse(t *testing.T) {
+	logs := captureLogs(t)
+	upstream := httptest.NewServer(
+		http.HandlerFunc(
+			func(http.ResponseWriter, *http.Request) {
+				panic(http.ErrAbortHandler)
+			},
+		),
+	)
+	defer upstream.Close()
+	address := upstream.Listener.Addr().String()
+
+	manager := newTestManager(
+		t,
+		nil,
+		&Route{
+			Domains: []string{"example.com", "www.example.com"},
+			Upstreams: []Upstream{
+				{Host: address},
+			},
+		},
+	)
+	rewriter := newTestRewriter()
+	reverseProxy := &httputil.ReverseProxy{
+		Rewrite:      rewriter.RewriteRequest,
+		ErrorHandler: rewriter.RewriteError(func(http.ResponseWriter, *http.Request, error) {}),
+		Transport:    rewriter.Transport(),
+	}
+	NewRouter(manager, reverseProxy, http.NotFoundHandler()).ServeHTTP(
+		httptest.NewRecorder(),
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://www.example.com/", nil),
+	)
+
+	var entry map[string]any
+	require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
+	assert.Equal(t, "www.example.com", entry["host"])
+	assert.Equal(t, "example.com", entry["route"])
+	assert.Equal(t, address, entry["upstream"])
+	assert.Equal(t, "response failed", entry["reason"])
 }
 
 func Test_Rewriter_RewriteResponse_FollowsRedirectsOnSameUpstream(t *testing.T) {
