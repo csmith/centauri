@@ -103,8 +103,13 @@ joining them with `+`, in order of preference, e.g. `provider pq+lego`.
 header add X-Via Centauri
 ```
 
-Adds a header to all responses to the client. If the upstream response
-also contained the header, then the client will receive multiple. 
+Adds a header to responses to the client. If the upstream response
+also contained the header, then the client will receive multiple.
+
+The `header` rules apply to everything sent for the route, including error
+pages and redirects from [`redirect-to-primary`](#redirect-to-primary), except
+for interim responses such as `103 Early Hints`. Those are passed on from the
+upstream unchanged.
 
 ### `header replace`
 
@@ -112,7 +117,7 @@ also contained the header, then the client will receive multiple.
 header replace Server It's a secret
 ```
 
-Sets a header on all responses to the client, replacing any values for
+Sets a header on responses to the client, replacing any values for
 that header sent by the upstream.
 
 ### `header default`
@@ -121,7 +126,7 @@ that header sent by the upstream.
 header default Strict-Transport-Security max-age=15768000
 ```
 
-Sets a header on all responses to the client if it is not set by the
+Sets a header on responses to the client if it is not set by the
 upstream.
 
 ### `header delete`
@@ -130,8 +135,8 @@ upstream.
 header delete X-Cache
 ```
 
-Ensures that the specified header is never sent to the client, even if
-set by upstream.
+Removes a header from responses to the client, even if set by the upstream.
+As with other rules, this [doesn't cover interim responses](#header-add).
 
 ### `fallback`
 

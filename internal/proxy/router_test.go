@@ -487,6 +487,30 @@ func Test_Router_redirectsToPrimaryWithoutModifyingRequest(t *testing.T) {
 	assert.Equal(t, "www.example.com:443", request.URL.Host)
 }
 
+func Test_Router_appliesHeaderRulesToRedirects(t *testing.T) {
+	route := &Route{
+		Domains: []string{"example.com", "www.example.com"},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		Headers: []Header{
+			{Name: "Strict-Transport-Security", Value: "max-age=15768000", Operation: HeaderOpDefault},
+			{Name: "Location", Value: "https://other.example/", Operation: HeaderOpReplace},
+		},
+		RedirectToPrimary: true,
+	}
+
+	writer := httptest.NewRecorder()
+	NewRouter(newTestManager(t, nil, route), http.NotFoundHandler(), http.NotFoundHandler()).ServeHTTP(
+		writer,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://www.example.com/foo", nil),
+	)
+
+	assert.Equal(t, http.StatusPermanentRedirect, writer.Code)
+	assert.Equal(t, "max-age=15768000", writer.Header().Get("Strict-Transport-Security"))
+	assert.Equal(t, []string{"https://example.com/foo"}, writer.Header().Values("Location"))
+}
+
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {

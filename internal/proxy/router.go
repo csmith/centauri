@@ -37,6 +37,8 @@ func (r *Router) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	case OutcomeProxy:
 		r.next.ServeHTTP(writer, request)
 	case OutcomeRedirect:
+		// Applied first so that the rules can't change where the redirect goes.
+		rewriteHeaders(writer.Header(), decision.route)
 		http.Redirect(writer, request, decision.redirect, http.StatusPermanentRedirect)
 	default:
 		slog.Debug("No route found for request", "host", request.Host)

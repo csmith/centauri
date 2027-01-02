@@ -80,7 +80,7 @@ func (r *Rewriter) serveUpstreamErrorPage(writer http.ResponseWriter, request *h
 	defer replacement.Body.Close()
 	removeHopByHopHeaders(replacement.Header)
 	copyHeaders(writer.Header(), replacement.Header)
-	r.rewriteHeaders(writer.Header(), request)
+	rewriteHeaders(writer.Header(), DecisionFromContext(request.Context()).Route())
 	writer.WriteHeader(status)
 	_, _ = io.Copy(writer, replacement.Body)
 	return true

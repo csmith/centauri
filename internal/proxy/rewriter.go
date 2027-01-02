@@ -100,7 +100,7 @@ func (r *Rewriter) RewriteResponse(response *http.Response) error {
 	if response.StatusCode >= 400 {
 		r.replaceWithUpstreamErrorPage(response)
 	}
-	r.rewriteHeaders(response.Header, response.Request)
+	rewriteHeaders(response.Header, DecisionFromContext(response.Request.Context()).Route())
 	return nil
 }
 
@@ -122,7 +122,7 @@ func (r *Rewriter) RewriteError(
 
 		if errors.Is(err, ErrMalformedTarget) {
 			slog.Debug("Refused request with a malformed target", "host", req.Host)
-			r.rewriteHeaders(writer.Header(), req)
+			rewriteHeaders(writer.Header(), DecisionFromContext(req.Context()).Route())
 			fn(writer, req, err)
 			return
 		}
@@ -145,7 +145,7 @@ func (r *Rewriter) RewriteError(
 			return
 		}
 
-		r.rewriteHeaders(writer.Header(), req)
+		rewriteHeaders(writer.Header(), DecisionFromContext(req.Context()).Route())
 		fn(writer, req, err)
 	}
 }
@@ -186,9 +186,7 @@ func ClientCancelled(req *http.Request) bool {
 	return errors.Is(req.Context().Err(), context.Canceled)
 }
 
-// rewriteHeaders adjusts the headers according to the rules in the request's route.
-func (r *Rewriter) rewriteHeaders(headers http.Header, request *http.Request) {
-	route := DecisionFromContext(request.Context()).Route()
+func rewriteHeaders(headers http.Header, route *Route) {
 	if route == nil {
 		return
 	}
