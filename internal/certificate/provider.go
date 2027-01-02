@@ -36,8 +36,9 @@ type ProviderConfig struct {
 	// OnLegoConnected, if set, is called each time a lego supplier connects to its ACME server after NewProvider
 	// has returned. It may be called concurrently.
 	OnLegoConnected func()
-	// PreferredSuppliers lists the names of the suppliers to use, in order of preference.
-	PreferredSuppliers []string
+	// PreferredSuppliers lists the options for which suppliers to use, in order of preference. Each is the names of
+	// one or more suppliers to use together.
+	PreferredSuppliers [][]string
 	// WildcardDomains lists domains for which a single wildcard certificate should be requested.
 	WildcardDomains []string
 	// UseStaples enables requesting OCSP staples from suppliers.

@@ -9,13 +9,9 @@ import (
 
 // Provider defines the interface for providing certificates to a WildcardResolver.
 type Provider interface {
-	GetCertificate(
-		ctx context.Context,
-		preferredSupplier string,
-		subject string,
-		altNames []string,
-	) (*tls.Certificate, error)
-	GetExistingCertificate(preferredSupplier string, subject string, altNames []string) (*tls.Certificate, error)
+	Suppliers(preferred []string) []string
+	GetCertificate(ctx context.Context, supplier string, subject string, altNames []string) (*tls.Certificate, error)
+	GetExistingCertificate(supplier string, subject string, altNames []string) (*tls.Certificate, error)
 }
 
 // WildcardResolver wraps around a certificate provider and modifies the domain and altNames
@@ -47,27 +43,32 @@ func NewWildcardResolver(upstream Provider, domains []string) *WildcardResolver 
 	}
 }
 
+// Suppliers returns the names of the upstream provider's suppliers to get certificates from, in order of preference.
+func (w *WildcardResolver) Suppliers(preferred []string) []string {
+	return w.upstream.Suppliers(preferred)
+}
+
 // GetCertificate returns a certificate from the upstream provider that will cover the
 // given subject and altNames, taking into account the configured wildcard domains.
 func (w *WildcardResolver) GetCertificate(
 	ctx context.Context,
-	preferredSupplier string,
+	supplier string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
 	subject = w.applyWildcard(subject)
-	return w.upstream.GetCertificate(ctx, preferredSupplier, subject, w.applyWildcards(subject, altNames))
+	return w.upstream.GetCertificate(ctx, supplier, subject, w.applyWildcards(subject, altNames))
 }
 
 // GetExistingCertificate returns an existing, saved certificate from the upstream provider that will cover the
 // given subject and altNames, taking into account the configured wildcard domains.
 func (w *WildcardResolver) GetExistingCertificate(
-	preferredSupplier string,
+	supplier string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
 	subject = w.applyWildcard(subject)
-	return w.upstream.GetExistingCertificate(preferredSupplier, subject, w.applyWildcards(subject, altNames))
+	return w.upstream.GetExistingCertificate(supplier, subject, w.applyWildcards(subject, altNames))
 }
 
 // applyWildcards checks each entry in the given slice of domains, replacing it with a wildcard domain if necessary.

@@ -152,10 +152,23 @@ directory.
 
 - **Default**: `lego selfsigned`
 - **Options**: `lego`, `selfsigned`, any name defined in
-  [`ACME_PROVIDERS`](#acme_providers), or multiple separated by spaces
+  [`ACME_PROVIDERS`](#acme_providers), or multiple separated by spaces or `+`
 
-An ordered list of providers to use to obtain certificates. Individual
-routes may request a specific provider in their [config](routes.md#provider).
+An ordered list of providers to use to obtain certificates; the first that's
+configured is used. Individual routes may request a specific provider in their
+[config](routes.md#provider).
+
+Providers joined with `+` are used together, in order of preference:
+
+```env
+CERTIFICATE_PROVIDERS: "pq+lego selfsigned"
+```
+
+Routes then have a certificate from each of them, and each client is served the
+first one that it supports, or the last one if it doesn't support any. This
+allows, for example, using post-quantum certificates without breaking older
+clients. If one of the certificates can't be obtained, the others are still
+used.
 
 The default configuration will use lego to obtain ACME certificates if a
 [DNS provider](#dns_provider) is configured; otherwise it falls back to self-signed

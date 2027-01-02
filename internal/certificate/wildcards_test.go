@@ -18,6 +18,10 @@ type fakeCertManager struct {
 	altNames     []string
 }
 
+func (f *fakeCertManager) Suppliers(preferred []string) []string {
+	return preferred
+}
+
 func (f *fakeCertManager) GetCertificate(
 	_ context.Context,
 	preferredSupplier string,

@@ -198,7 +198,13 @@ route example.com
 }
 
 func Test_Parse_ErrorsOnUnknownProvider(t *testing.T) {
-	for _, line := range []string{"provider missing", "provider LEGO", "provider lego other", "provider"} {
+	for _, line := range []string{
+		"provider missing",
+		"provider LEGO",
+		"provider lego other",
+		"provider",
+		"provider lego+",
+	} {
 		_, _, err := parse(strings.NewReader("route example.com\n\tupstream app\n\t" + line + "\n"))
 		assert.ErrorContains(t, err, "line 3: unknown certificate provider", line)
 	}
@@ -208,7 +214,19 @@ func Test_Parse_IgnoresWhitespaceAroundProvider(t *testing.T) {
 	routes, _, err := parse(strings.NewReader("route example.com\n\tupstream app\n\tprovider  \t lego \t\n"))
 	require.NoError(t, err)
 	require.Len(t, routes, 1)
-	assert.Equal(t, "lego", routes[0].Provider)
+	assert.Equal(t, []string{"lego"}, routes[0].Providers)
+}
+
+func Test_Parse_AcceptsSeveralProvidersJoinedWithPlus(t *testing.T) {
+	routes, _, err := parse(strings.NewReader("route example.com\n\tupstream app\n\tprovider other+lego + p1\n"))
+	require.NoError(t, err)
+	require.Len(t, routes, 1)
+	assert.Equal(t, []string{"other", "lego", "p1"}, routes[0].Providers)
+}
+
+func Test_Parse_ErrorsOnRepeatedProvider(t *testing.T) {
+	_, _, err := parse(strings.NewReader("route example.com\n\tupstream app\n\tprovider lego+lego\n"))
+	assert.ErrorContains(t, err, "line 3: certificate provider used more than once")
 }
 
 func Test_Parse_ErrorsOnMultipleProviders(t *testing.T) {
@@ -251,7 +269,7 @@ route example.net
 		},
 		routes[0].Upstreams,
 	)
-	assert.Equal(t, "p1", routes[0].Provider)
+	assert.Equal(t, []string{"p1"}, routes[0].Providers)
 	assert.Equal(t, []string{"example.net"}, routes[1].Domains)
 	assert.Equal(
 		t,
@@ -260,7 +278,7 @@ route example.net
 		},
 		routes[1].Upstreams,
 	)
-	assert.Empty(t, routes[1].Provider)
+	assert.Empty(t, routes[1].Providers)
 
 	// Check headers for the first route
 	assert.Len(t, routes[0].Headers, 2)
@@ -312,7 +330,7 @@ rOuTe example.net
 		},
 		routes[0].Upstreams,
 	)
-	assert.Equal(t, "p1", routes[0].Provider)
+	assert.Equal(t, []string{"p1"}, routes[0].Providers)
 	assert.Equal(t, []string{"example.net"}, routes[1].Domains)
 	assert.Equal(
 		t,

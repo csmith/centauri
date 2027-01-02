@@ -94,6 +94,9 @@ Specifies a particular certificate provider that should be used for a particular
 route: `lego`, `selfsigned`, or one defined in [`ACME_PROVIDERS`](setup.md#acme_providers).
 This is optional, and not required in normal use.
 
+Several providers can be [used together](setup.md#certificate_providers) by
+joining them with `+`, in order of preference, e.g. `provider pq+lego`.
+
 ### `header add`
 
 ```

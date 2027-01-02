@@ -119,14 +119,14 @@ func (p *parser) parseUpstream(args string) error {
 }
 
 func (p *parser) parseProvider(args string) error {
-	if p.route.Provider != "" {
+	if len(p.route.Providers) > 0 {
 		return fmt.Errorf("route %s has multiple providers", p.route.Domains)
 	}
-	provider := strings.TrimSpace(args)
-	if !slices.Contains(p.providers, provider) {
-		return fmt.Errorf("unknown certificate provider: %q", provider)
+	providers, err := ParseProviders(args, p.providers)
+	if err != nil {
+		return err
 	}
-	p.route.Provider = provider
+	p.route.Providers = providers
 	return nil
 }
 
@@ -155,6 +155,23 @@ func (p *parser) parseSubject(args string) error {
 	}
 	p.route.Subject = append(p.route.Subject, strings.Fields(args)...)
 	return nil
+}
+
+// ParseProviders parses the names of one or more certificate providers that are to be used together, joined with "+".
+// Each must be one of the defined ones.
+func ParseProviders(input string, defined []string) ([]string, error) {
+	var res []string
+	for name := range strings.SplitSeq(input, "+") {
+		name = strings.TrimSpace(name)
+		if !slices.Contains(defined, name) {
+			return nil, fmt.Errorf("unknown certificate provider: %q", name)
+		}
+		if slices.Contains(res, name) {
+			return nil, fmt.Errorf("certificate provider used more than once: %q", name)
+		}
+		res = append(res, name)
+	}
+	return res, nil
 }
 
 func parseRouteDomains(args string) ([]string, error) {

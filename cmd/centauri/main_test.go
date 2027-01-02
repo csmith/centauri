@@ -784,6 +784,24 @@ func Test_Run_ObtainsCertificatesUsingSeveralAcmeProviders(t *testing.T) {
 	assert.IsType(t, &rsa.PublicKey{}, leaf.PublicKey)
 	assert.Less(t, leaf.NotAfter.Sub(leaf.NotBefore), 7*24*time.Hour)
 
+	waitFor(t, "two.example.com to have a certificate for clients without RSA support", func() bool {
+		conn, err := (&tls.Dialer{
+			Config: &tls.Config{
+				ServerName:         "two.example.com",
+				InsecureSkipVerify: true,
+				MaxVersion:         tls.VersionTLS12,
+				CipherSuites:       []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384},
+			},
+		}).DialContext(t.Context(), "tcp", fmt.Sprintf("127.0.0.1:%d", c.httpsPort))
+		if err != nil {
+			require.ErrorContains(t, err, "handshake failure")
+			return false
+		}
+		defer conn.Close()
+		leaf := conn.(*tls.Conn).ConnectionState().PeerCertificates[0]
+		return assert.IsType(t, &ecdsa.PublicKey{}, leaf.PublicKey)
+	})
+
 	assert.FileExists(t, filepath.Join(dataDir, "user-one.pem"))
 	assert.FileExists(t, filepath.Join(dataDir, "user-two.pem"))
 }
@@ -807,12 +825,12 @@ func Test_Run_ErrorsIfProvidersAreMisconfigured(t *testing.T) {
 		{
 			"default CERTIFICATE_PROVIDERS without lego",
 			map[string]string{"ACME_PROVIDERS": "name=other"},
-			`unknown provider in certificate providers: "lego"`,
+			`invalid certificate providers: unknown certificate provider: "lego"`,
 		},
 		{
 			"undefined provider in CERTIFICATE_PROVIDERS",
 			map[string]string{"CERTIFICATE_PROVIDERS": "selfsigned missing"},
-			`unknown provider in certificate providers: "missing"`,
+			`invalid certificate providers: unknown certificate provider: "missing"`,
 		},
 		{
 			"undefined provider in a route",

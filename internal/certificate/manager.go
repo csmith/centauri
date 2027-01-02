@@ -33,11 +33,12 @@ type Manager struct {
 	shouldStaple       bool
 	store              Store
 	suppliers          map[string]Supplier
-	supplierPreference []string
+	supplierPreference [][]string
 }
 
-// NewManager returns a new certificate manager backed by the given store and supplier.
-func NewManager(store Store, suppliers map[string]Supplier, supplierPreference []string, shouldStaple bool) *Manager {
+// NewManager returns a new certificate manager backed by the given store and suppliers. Each supplier preference is
+// the names of one or more suppliers to use together.
+func NewManager(store Store, suppliers map[string]Supplier, supplierPreference [][]string, shouldStaple bool) *Manager {
 	return &Manager{
 		shouldStaple:       shouldStaple,
 		store:              store,
@@ -46,17 +47,40 @@ func NewManager(store Store, suppliers map[string]Supplier, supplierPreference [
 	}
 }
 
-// GetCertificate returns a certificate for the given subject and alternate names. This may take some time if a new
-// certificate needs to be obtained, or the OCSP staple needs to be updated.
+// Suppliers returns the names of the suppliers to get certificates from, in order of preference. These are the
+// preferred ones, or the manager's first preference with any that exist if there are none. Suppliers that don't exist
+// are left out.
+func (m *Manager) Suppliers(preferred []string) []string {
+	options := m.supplierPreference
+	if len(preferred) > 0 {
+		options = [][]string{preferred}
+	}
+
+	for _, option := range options {
+		var available []string
+		for _, name := range option {
+			if _, ok := m.suppliers[name]; ok {
+				available = append(available, name)
+			}
+		}
+		if len(available) > 0 {
+			return available
+		}
+	}
+	return nil
+}
+
+// GetCertificate returns a certificate for the given subject and alternate names from the named supplier. This may
+// take some time if a new certificate needs to be obtained, or the OCSP staple needs to be updated.
 func (m *Manager) GetCertificate(
 	ctx context.Context,
-	preferredSupplier string,
+	supplierName string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
-	supplier, supplierName, err := m.supplier(preferredSupplier)
-	if err != nil {
-		return nil, err
+	supplier, ok := m.suppliers[supplierName]
+	if !ok {
+		return nil, fmt.Errorf("supplier not found: %v", supplierName)
 	}
 
 	m.store.LockCertificate(subject, altNames)
@@ -105,20 +129,19 @@ func (m *Manager) GetCertificate(
 	return cert.keyPair()
 }
 
-// GetExistingCertificate returns a previously saved certificate with the given subject and alternate names if it is
-// still valid. Certificates should be renewed by calling GetCertificate, which will block and return the new
-// certificate.
+// GetExistingCertificate returns a previously saved certificate from the named supplier with the given subject and
+// alternate names if it is still valid. Certificates should be renewed by calling GetCertificate, which will block
+// and return the new certificate.
 //
 // If there is no stored certificate, or it is no longer valid, then a nil certificate and no error is returned.
 // An error means the certificate couldn't be looked up or loaded (e.g. because the store is unavailable).
 func (m *Manager) GetExistingCertificate(
-	preferredSupplier string,
+	supplierName string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
-	_, supplierName, err := m.supplier(preferredSupplier)
-	if err != nil {
-		return nil, err
+	if _, ok := m.suppliers[supplierName]; !ok {
+		return nil, fmt.Errorf("supplier not found: %v", supplierName)
 	}
 
 	cert, err := m.store.GetCertificate(supplierName, subject, altNames)
@@ -131,24 +154,6 @@ func (m *Manager) GetExistingCertificate(
 	}
 
 	return cert.keyPair()
-}
-
-func (m *Manager) supplier(preferred string) (Supplier, string, error) {
-	if preferred != "" {
-		s, ok := m.suppliers[preferred]
-		if !ok {
-			return nil, "", fmt.Errorf("requested supplier not found: %v", preferred)
-		}
-		return s, preferred, nil
-	}
-
-	for i := range m.supplierPreference {
-		if s, ok := m.suppliers[m.supplierPreference[i]]; ok {
-			return s, m.supplierPreference[i], nil
-		}
-	}
-
-	return nil, "", fmt.Errorf("no suppliers found for preference: %v", m.supplierPreference)
 }
 
 // obtain gets a new certificate and saves it to the store.

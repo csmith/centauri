@@ -4,6 +4,9 @@
 
 - Add an `ACME_PROVIDERS` setting to define several ACME providers, each with its
   own directory, profile, key type and account
+- Routes can have certificates from several providers, with each client served the
+  first it supports. Join providers with `+` in `CERTIFICATE_PROVIDERS` or a
+  route's `provider`
 - Unknown names in `CERTIFICATE_PROVIDERS` or a route's `provider` are now errors
 - Changing `ACME_DIRECTORY` now replaces certificates from the old directory
 - Warnings about failed upstream requests now include the route, the upstream

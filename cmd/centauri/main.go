@@ -61,7 +61,8 @@ var (
 	certificateProv = flag.String(
 		"certificate-providers",
 		"lego selfsigned",
-		"Space separated list of certificate providers to use by default in order of preference",
+		"Space separated list of certificate providers to use by default in order of preference. "+
+			"Join providers with + to use them together",
 	)
 	wildcardDomains = flag.String("wildcard-domains", "", "Space separated list of wildcard domains")
 	useStaples      = flag.Bool("ocsp-stapling", false, "Enable OCSP response stapling")
@@ -191,7 +192,8 @@ func run(args []string, signalChan <-chan os.Signal) error {
 	}
 
 	providers := append(slices.Collect(maps.Keys(legoConfigs)), certificate.SelfSignedProvider)
-	if err := checkPreferredProviders(providers); err != nil {
+	preferredProviders, err := parsePreferredProviders(providers)
+	if err != nil {
 		return err
 	}
 
@@ -216,7 +218,7 @@ func run(args []string, signalChan <-chan os.Signal) error {
 	legoConnected := make(chan struct{}, 1)
 	if f.UsesCertificates() {
 		var err error
-		provider, err = certProvider(ctx, legoConfigs, legoConnected)
+		provider, err = certProvider(ctx, legoConfigs, preferredProviders, legoConnected)
 		if err != nil {
 			return fmt.Errorf("error creating certificate providers: %v", err)
 		}
@@ -412,13 +414,16 @@ func createLegoConfigs() (map[string]*certificate.LegoSupplierConfig, error) {
 	return configs, nil
 }
 
-func checkPreferredProviders(defined []string) error {
-	for name := range strings.FieldsSeq(*certificateProv) {
-		if !slices.Contains(defined, name) {
-			return fmt.Errorf("unknown provider in certificate providers: %q", name)
+func parsePreferredProviders(defined []string) ([][]string, error) {
+	var res [][]string
+	for option := range strings.FieldsSeq(*certificateProv) {
+		providers, err := config.ParseProviders(option, defined)
+		if err != nil {
+			return nil, fmt.Errorf("invalid certificate providers: %w", err)
 		}
+		res = append(res, providers)
 	}
-	return nil
+	return res, nil
 }
 
 // certProvider assembles the certificate provider from the configured store and suppliers. If no DNS provider
@@ -427,6 +432,7 @@ func checkPreferredProviders(defined []string) error {
 func certProvider(
 	ctx context.Context,
 	legoConfigs map[string]*certificate.LegoSupplierConfig,
+	preferredProviders [][]string,
 	legoConnected chan<- struct{},
 ) (proxy.CertificateProvider, error) {
 	store, err := createCertificateStore(*certificateStoreType)
@@ -455,7 +461,7 @@ func certProvider(
 				default:
 				}
 			},
-			PreferredSuppliers: strings.Fields(*certificateProv),
+			PreferredSuppliers: preferredProviders,
 			WildcardDomains:    strings.Split(*wildcardDomains, " "),
 			UseStaples:         *useStaples,
 		},

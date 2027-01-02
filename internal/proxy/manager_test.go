@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"slices"
 	"sync"
@@ -10,38 +11,50 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeCertManager struct {
-	existingCert      *tls.Certificate
-	certificate       *tls.Certificate
-	existingErr       error
-	err               error
-	preferredSupplier string
-	subject           string
-	altNames          []string
+	existingCert *tls.Certificate
+	certificate  *tls.Certificate
+	existingErr  error
+	err          error
+	supplier     string
+	subject      string
+	altNames     []string
+}
+
+func fakeSuppliers(preferred []string) []string {
+	if len(preferred) == 0 {
+		return []string{"default"}
+	}
+	return preferred
+}
+
+func (f *fakeCertManager) Suppliers(preferred []string) []string {
+	return fakeSuppliers(preferred)
 }
 
 func (f *fakeCertManager) GetCertificate(
 	_ context.Context,
-	preferredSupplier string,
+	supplier string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
-	f.preferredSupplier = preferredSupplier
+	f.supplier = supplier
 	f.subject = subject
 	f.altNames = altNames
 	return f.certificate, f.err
 }
 
 func (f *fakeCertManager) GetExistingCertificate(
-	preferredSupplier string,
+	supplier string,
 	subject string,
 	altNames []string,
 ) (*tls.Certificate, error) {
-	f.preferredSupplier = preferredSupplier
+	f.supplier = supplier
 	f.subject = subject
 	f.altNames = altNames
 	return f.existingCert, f.existingErr
@@ -85,7 +98,7 @@ func Test_Manager_SetRoutes_servesRouteIfOldCertificateFound(t *testing.T) {
 		assert.Equal(t, "example.com", certManager.subject)
 		assert.Equal(t, []string{}, certManager.altNames)
 		assert.Equal(t, route, manager.routeForDomain("example.com"))
-		assert.Equal(t, dummyCert, route.Certificate())
+		assert.Equal(t, dummyCert, route.certificateFrom("default"))
 	})
 }
 
@@ -275,9 +288,9 @@ func Test_Manager_SetRoutes_setsCertificateOnRoutes(t *testing.T) {
 		synctest.Wait()
 		manager.CheckCertificates(t.Context())
 
-		assert.Equal(t, dummyCert, manager.routeForDomain("example.com").Certificate())
-		assert.Equal(t, dummyCert, manager.routeForDomain("test.example.com").Certificate())
-		assert.Equal(t, dummyCert, manager.routeForDomain("test.deep.example.com").Certificate())
+		assert.Equal(t, dummyCert, manager.routeForDomain("example.com").certificateFrom("default"))
+		assert.Equal(t, dummyCert, manager.routeForDomain("test.example.com").certificateFrom("default"))
+		assert.Equal(t, dummyCert, manager.routeForDomain("test.deep.example.com").certificateFrom("default"))
 	})
 }
 
@@ -293,9 +306,9 @@ func Test_Manager_SetRoutes_ignoresCertificateIfProviderNotConfigured(t *testing
 		)
 		synctest.Wait()
 
-		assert.Nil(t, manager.routeForDomain("example.com").Certificate())
-		assert.Nil(t, manager.routeForDomain("test.example.com").Certificate())
-		assert.Nil(t, manager.routeForDomain("test.deep.example.com").Certificate())
+		assert.Nil(t, manager.routeForDomain("example.com").certificateFrom("default"))
+		assert.Nil(t, manager.routeForDomain("test.example.com").certificateFrom("default"))
+		assert.Nil(t, manager.routeForDomain("test.deep.example.com").certificateFrom("default"))
 	})
 }
 
@@ -371,15 +384,15 @@ func Test_Manager_SetRoutes_keepsCurrentCertificateForSameNamesIfLookupFails(t *
 				Domains: []string{"example.net"},
 			}
 			otherProvider := &Route{
-				Domains:  []string{"example.com", "www.example.com"},
-				Provider: "other",
+				Domains:   []string{"example.com", "www.example.com"},
+				Providers: []string{"other"},
 			}
 			manager.SetRoutes(t.Context(), []*Route{sameNames, otherNames, otherProvider}, nil)
 			synctest.Wait()
 
-			assert.Same(t, dummyCert, sameNames.Certificate())
-			assert.Nil(t, otherNames.Certificate())
-			assert.Nil(t, otherProvider.Certificate())
+			assert.Same(t, dummyCert, sameNames.certificateFrom("default"))
+			assert.Nil(t, otherNames.certificateFrom("default"))
+			assert.Nil(t, otherProvider.certificateFrom("other"))
 		},
 	)
 }
@@ -403,7 +416,7 @@ func Test_Manager_CheckCertificates_keepsCurrentCertificateIfLookupFails(t *test
 			certManager.err = errors.New("ruh roh")
 			certManager.existingErr = errors.New("store unavailable")
 			manager.CheckCertificates(t.Context())
-			assert.Same(t, dummyCert, route.Certificate())
+			assert.Same(t, dummyCert, route.certificateFrom("default"))
 		},
 	)
 }
@@ -436,14 +449,14 @@ func Test_Manager_CheckCertificates_passesSupplierSpecifiedByRoute(t *testing.T)
 		NewManager(certManager).SetRoutes(
 			t.Context(),
 			[]*Route{{
-				Domains:  []string{"test.deep.example.com", "test.example.com", "example.com"},
-				Provider: "f2",
+				Domains:   []string{"test.deep.example.com", "test.example.com", "example.com"},
+				Providers: []string{"f2"},
 			}},
 			nil,
 		)
 		synctest.Wait()
 
-		assert.Equal(t, "f2", certManager.preferredSupplier)
+		assert.Equal(t, "f2", certManager.supplier)
 		assert.Equal(t, "test.deep.example.com", certManager.subject)
 	})
 }
@@ -510,10 +523,10 @@ func Test_Manager_CheckCertificates_updatesAllCertificates(t *testing.T) {
 		certManager.certificate = newCert
 		manager.CheckCertificates(t.Context())
 
-		assert.Equal(t, newCert, manager.routeForDomain("example.com").Certificate())
-		assert.Equal(t, newCert, manager.routeForDomain("test.example.com").Certificate())
-		assert.Equal(t, newCert, manager.routeForDomain("test.deep.example.com").Certificate())
-		assert.Equal(t, newCert, manager.routeForDomain("test.example.net").Certificate())
+		assert.Equal(t, newCert, manager.routeForDomain("example.com").certificateFrom("default"))
+		assert.Equal(t, newCert, manager.routeForDomain("test.example.com").certificateFrom("default"))
+		assert.Equal(t, newCert, manager.routeForDomain("test.deep.example.com").certificateFrom("default"))
+		assert.Equal(t, newCert, manager.routeForDomain("test.example.net").certificateFrom("default"))
 	})
 }
 
@@ -572,7 +585,7 @@ func Test_Manager_MonitorCertificates_checksPeriodicallyUntilCancelled(t *testin
 }
 
 // recordingCertManager records the subject of each GetCertificate call. Subjects in block wait
-// for their channel to be closed, and subjects in fail return an error.
+// for their channel to be closed, and subjects and suppliers in fail return an error.
 type recordingCertManager struct {
 	block map[string]chan struct{}
 
@@ -581,9 +594,13 @@ type recordingCertManager struct {
 	calls []string
 }
 
+func (r *recordingCertManager) Suppliers(preferred []string) []string {
+	return fakeSuppliers(preferred)
+}
+
 func (r *recordingCertManager) GetCertificate(
 	_ context.Context,
-	_ string,
+	supplier string,
 	subject string,
 	_ []string,
 ) (*tls.Certificate, error) {
@@ -597,7 +614,7 @@ func (r *recordingCertManager) GetCertificate(
 
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	if r.fail[subject] {
+	if r.fail[subject] || r.fail[supplier] {
 		return nil, errors.New("validation failed")
 	}
 	return dummyCert, nil
@@ -765,5 +782,174 @@ func Test_Manager_CheckCertificates_capsRetryDelay(t *testing.T) {
 		time.Sleep(6 * time.Hour)
 		synctest.Wait()
 		assert.Len(t, certManager.Calls(), calls+1)
+	})
+}
+
+// supplierCertManager has a fixed certificate for each supplier, or none for suppliers that are failing.
+type supplierCertManager map[string]*tls.Certificate
+
+func (s supplierCertManager) Suppliers(preferred []string) []string {
+	return preferred
+}
+
+func (s supplierCertManager) GetCertificate(
+	_ context.Context,
+	supplier string,
+	_ string,
+	_ []string,
+) (*tls.Certificate, error) {
+	if cert := s[supplier]; cert != nil {
+		return cert, nil
+	}
+	return nil, errors.New("supplier unavailable")
+}
+
+func (s supplierCertManager) GetExistingCertificate(supplier string, _ string, _ []string) (*tls.Certificate, error) {
+	return s[supplier], nil
+}
+
+func Test_Manager_CertificateForClient_picksFromSeveralCertificates(t *testing.T) {
+	newCert := func(keyType certcrypto.KeyType, notAfter time.Time) *tls.Certificate {
+		key, err := certcrypto.GeneratePrivateKey(keyType)
+		require.NoError(t, err)
+		return &tls.Certificate{
+			PrivateKey: key,
+			Leaf:       &x509.Certificate{NotAfter: notAfter},
+		}
+	}
+	future, past := time.Now().Add(time.Hour), time.Unix(0, 0)
+	pq, ec, rsa := newCert(
+		certcrypto.MLDSA44,
+		future,
+	), newCert(certcrypto.EC256, future), newCert(certcrypto.RSA2048, future)
+	expiredPq, expiredEc := newCert(certcrypto.MLDSA44, past), newCert(certcrypto.EC256, past)
+
+	hello := func(version uint16, schemes ...tls.SignatureScheme) *tls.ClientHelloInfo {
+		return &tls.ClientHelloInfo{
+			// Certificates for the fallback route won't match the name.
+			ServerName: "unknown.example.net",
+			SupportedVersions: []uint16{
+				version,
+			},
+			SignatureSchemes: schemes,
+			SupportedCurves:  []tls.CurveID{tls.X25519, tls.CurveP256},
+			SupportedPoints:  []uint8{0},
+			CipherSuites: []uint16{
+				tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+				tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			},
+		}
+	}
+	all := []tls.SignatureScheme{tls.PSSWithSHA256, tls.ECDSAWithP256AndSHA256, tls.MLDSA44}
+
+	tests := []struct {
+		name  string
+		certs supplierCertManager
+		hello *tls.ClientHelloInfo
+		want  *tls.Certificate
+	}{
+		{
+			"first if everything is supported",
+			supplierCertManager{"pq": pq, "ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS13, all...),
+			pq,
+		},
+		{
+			"first with a supported signature algorithm",
+			supplierCertManager{"pq": pq, "ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS13, tls.PSSWithSHA256, tls.ECDSAWithP256AndSHA256),
+			ec,
+		},
+		{
+			"first supported by the TLS version",
+			supplierCertManager{"pq": pq, "ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS12, all...),
+			ec,
+		},
+		{
+			"last if nothing is supported",
+			supplierCertManager{"pq": pq, "ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS13, tls.Ed25519),
+			rsa,
+		},
+		{
+			"last available if nothing is supported",
+			supplierCertManager{"pq": pq, "ec": ec},
+			hello(tls.VersionTLS13, tls.Ed25519),
+			ec,
+		},
+		{
+			"missing certificates are skipped",
+			supplierCertManager{"ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS13, all...),
+			ec,
+		},
+		{
+			"expired certificates are skipped",
+			supplierCertManager{"pq": expiredPq, "ec": ec, "rsa": rsa},
+			hello(tls.VersionTLS13, all...),
+			ec,
+		},
+		{
+			"expired fallback is skipped",
+			supplierCertManager{"pq": pq, "ec": expiredEc},
+			hello(tls.VersionTLS13, tls.ECDSAWithP256AndSHA256),
+			pq,
+		},
+		{
+			"expired certificate if there's nothing else",
+			supplierCertManager{"pq": expiredPq, "ec": expiredEc},
+			hello(tls.VersionTLS13, tls.ECDSAWithP256AndSHA256),
+			expiredEc,
+		},
+		{
+			"none",
+			supplierCertManager{},
+			hello(tls.VersionTLS13, all...),
+			nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				route := &Route{
+					Domains:   []string{"example.com"},
+					Providers: []string{"pq", "ec", "rsa"},
+				}
+				manager := NewManager(tt.certs)
+				manager.SetRoutes(ctx, []*Route{route}, route)
+				synctest.Wait()
+
+				cert, err := manager.CertificateForClient(tt.hello)
+				require.NoError(t, err)
+				assert.Same(t, tt.want, cert)
+				assert.Equal(t, tt.want != nil, manager.routeForDomain("example.com") != nil)
+			})
+		})
+	}
+}
+
+func Test_Manager_CheckCertificates_retriesMissingCertificateOfServedRoute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		certManager := &recordingCertManager{
+			fail: map[string]bool{"bad": true},
+		}
+		route := &Route{
+			Domains:   []string{"example.com"},
+			Providers: []string{"bad", "good"},
+		}
+		manager := NewManager(certManager)
+		manager.SetRoutes(t.Context(), []*Route{route}, nil)
+		synctest.Wait()
+		assert.NotNil(t, manager.routeForDomain("example.com"))
+		assert.Nil(t, route.certificateFrom("bad"))
+
+		certManager.SetFailing("bad", false)
+		time.Sleep(certificateRetryMinDelay)
+		synctest.Wait()
+		assert.NotNil(t, route.certificateFrom("bad"))
+		assert.NotNil(t, route.certificateFrom("good"))
 	})
 }

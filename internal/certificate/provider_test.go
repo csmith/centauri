@@ -25,7 +25,10 @@ func Test_NewProvider_errorsIfLegoSupplierCannotBeCreated(t *testing.T) {
 			Lego: map[string]*LegoSupplierConfig{
 				"lego": {Path: filepath.Join(t.TempDir(), "missing", "user.pem")},
 			},
-			PreferredSuppliers: []string{"lego", "selfsigned"},
+			PreferredSuppliers: [][]string{
+				{"lego"},
+				{"selfsigned"},
+			},
 		},
 	)
 	assert.ErrorContains(t, err, "unable to write to path")
@@ -38,14 +41,18 @@ func Test_NewProvider_doesNotFallBackToSelfSignedWhileLegoIsConnecting(t *testin
 	provider, err := NewProvider(
 		t.Context(),
 		ProviderConfig{
-			Store:              store,
-			Lego:               map[string]*LegoSupplierConfig{"lego": unavailableLegoConfig(t)},
-			PreferredSuppliers: []string{"lego", "selfsigned"},
+			Store: store,
+			Lego:  map[string]*LegoSupplierConfig{"lego": unavailableLegoConfig(t)},
+			PreferredSuppliers: [][]string{
+				{"lego"},
+				{"selfsigned"},
+			},
 		},
 	)
 	require.NoError(t, err)
 
-	_, err = provider.GetCertificate(t.Context(), "", "example.com", nil)
+	assert.Equal(t, []string{"lego"}, provider.Suppliers(nil))
+	_, err = provider.GetCertificate(t.Context(), "lego", "example.com", nil)
 	assert.ErrorIs(t, err, errNotConnected)
 }
 
@@ -62,14 +69,17 @@ func Test_NewProvider_servesStoredLegoCertificatesWhileLegoIsConnecting(t *testi
 	provider, err := NewProvider(
 		t.Context(),
 		ProviderConfig{
-			Store:              store,
-			Lego:               map[string]*LegoSupplierConfig{"lego": unavailableLegoConfig(t)},
-			PreferredSuppliers: []string{"lego", "selfsigned"},
+			Store: store,
+			Lego:  map[string]*LegoSupplierConfig{"lego": unavailableLegoConfig(t)},
+			PreferredSuppliers: [][]string{
+				{"lego"},
+				{"selfsigned"},
+			},
 		},
 	)
 	require.NoError(t, err)
 
-	cert, err := provider.GetCertificate(t.Context(), "", "example.com", nil)
+	cert, err := provider.GetCertificate(t.Context(), "lego", "example.com", nil)
 	require.NoError(t, err)
 	block, _ := pem.Decode([]byte(details.Certificate))
 	require.NotNil(t, block)
@@ -84,12 +94,14 @@ func Test_NewProvider_servesStoredCertificatesFromTheStore(t *testing.T) {
 	provider, err := NewProvider(
 		t.Context(),
 		ProviderConfig{
-			Store:              store,
-			PreferredSuppliers: []string{"selfsigned"},
+			Store: store,
+			PreferredSuppliers: [][]string{
+				{"selfsigned"},
+			},
 		},
 	)
 	require.NoError(t, err)
-	_, err = provider.GetCertificate(t.Context(), "", "example.com", nil)
+	_, err = provider.GetCertificate(t.Context(), "selfsigned", "example.com", nil)
 	require.NoError(t, err)
 
 	// A second provider over the same store should find the existing certificate
@@ -98,13 +110,15 @@ func Test_NewProvider_servesStoredCertificatesFromTheStore(t *testing.T) {
 	provider2, err := NewProvider(
 		t.Context(),
 		ProviderConfig{
-			Store:              reloaded,
-			PreferredSuppliers: []string{"selfsigned"},
+			Store: reloaded,
+			PreferredSuppliers: [][]string{
+				{"selfsigned"},
+			},
 		},
 	)
 	require.NoError(t, err)
 
-	cert, err := provider2.GetExistingCertificate("", "example.com", nil)
+	cert, err := provider2.GetExistingCertificate("selfsigned", "example.com", nil)
 	require.NoError(t, err)
 	assert.NotNil(t, cert)
 }
@@ -116,14 +130,16 @@ func Test_NewProvider_appliesWildcardDomains(t *testing.T) {
 	provider, err := NewProvider(
 		t.Context(),
 		ProviderConfig{
-			Store:              store,
-			PreferredSuppliers: []string{"selfsigned"},
-			WildcardDomains:    []string{"example.com"},
+			Store: store,
+			PreferredSuppliers: [][]string{
+				{"selfsigned"},
+			},
+			WildcardDomains: []string{"example.com"},
 		},
 	)
 	require.NoError(t, err)
 
-	cert, err := provider.GetCertificate(t.Context(), "", "foo.example.com", nil)
+	cert, err := provider.GetCertificate(t.Context(), "selfsigned", "foo.example.com", nil)
 	require.NoError(t, err)
 	require.NotNil(t, cert)
 
