@@ -16,6 +16,7 @@ Each configuration is transmitted as:
 ## Behaviour
 
 - Centauri connects to the configured address on startup
+- Each attempt to connect, including when reconnecting, times out after 10 seconds
 - Initial configuration must be received within 10 seconds or Centauri will reconnect and retry once
 - After initial config is received, subsequent updates may take any amount of time
 - Centauri applies configuration updates immediately as they are received

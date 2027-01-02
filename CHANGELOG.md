@@ -15,6 +15,7 @@
   make an upstream serve a virtual host that Centauri doesn't route to
 - Certificates lasting around a day are now renewed earlier when the ACME server
   doesn't give a renewal time, so they don't expire first
+- Connecting to the network config server now times out after 10 seconds
 
 ## 2.13.0 - 2026-12-18
 

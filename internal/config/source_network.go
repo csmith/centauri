@@ -52,7 +52,7 @@ func (n *NetworkSource) Start(ctx context.Context, updateRoutes RouteUpdater, er
 		return errors.New("address must be specified when using network config source")
 	}
 
-	conn, err := n.dial(ctx, "tcp", n.address)
+	conn, err := n.connect(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to connect to config server: %w", err)
 	}
@@ -158,13 +158,19 @@ func (n *NetworkSource) reconnect(ctx context.Context) (net.Conn, error) {
 		return nil, ctx.Err()
 	}
 
-	conn, err := n.dial(ctx, "tcp", n.address)
+	conn, err := n.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	slog.Info("Reconnected to config server", "address", n.address)
 	return conn, nil
+}
+
+func (n *NetworkSource) connect(ctx context.Context) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, n.initialConfigTimeout)
+	defer cancel()
+	return n.dial(ctx, "tcp", n.address)
 }
 
 // closeOnDone closes conn when ctx is done (immediately, if it already is), interrupting any

@@ -42,6 +42,7 @@ type pipeDialer struct {
 	t       *testing.T
 	conns   chan net.Conn
 	refused atomic.Bool
+	dropped atomic.Bool
 }
 
 func newPipeSource(t *testing.T) (*NetworkSource, *pipeDialer) {
@@ -52,7 +53,11 @@ func newPipeSource(t *testing.T) (*NetworkSource, *pipeDialer) {
 	return source, d
 }
 
-func (d *pipeDialer) dial(_ context.Context, _, _ string) (net.Conn, error) {
+func (d *pipeDialer) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	if d.dropped.Load() {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if d.refused.Load() {
 		return nil, errors.New("connection refused")
 	}
@@ -195,6 +200,63 @@ func Test_NetworkSource_InitialConfigTimeout(t *testing.T) {
 		<-d.conns
 
 		require.ErrorContains(t, <-errChan, "failed to read config after reconnection")
+	})
+}
+
+func Test_NetworkSource_InitialDialTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
+		d.dropped.Store(true)
+
+		start := time.Now()
+		err := source.Start(t.Context(), noopUpdater, make(chan error, 1))
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, source.initialConfigTimeout, time.Since(start))
+	})
+}
+
+func Test_NetworkSource_ReconnectDialTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
+
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+		defer source.Stop(t.Context())
+
+		first := <-d.conns
+		// Pipes refuse deadlines once closed, so let the source start reading first.
+		synctest.Wait()
+		d.dropped.Store(true)
+		start := time.Now()
+		require.NoError(t, first.Close())
+
+		err := <-errChan
+		require.ErrorContains(t, err, "failed to reconnect")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, source.reconnectInterval+source.initialConfigTimeout, time.Since(start))
+	})
+}
+
+func Test_NetworkSource_StopCancelsReconnectDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, d := newPipeSource(t)
+
+		errChan := make(chan error, 1)
+		require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
+
+		first := <-d.conns
+		// Pipes refuse deadlines once closed, so let the source start reading first.
+		synctest.Wait()
+		d.dropped.Store(true)
+		require.NoError(t, first.Close())
+		time.Sleep(source.reconnectInterval)
+		synctest.Wait()
+
+		start := time.Now()
+		source.Stop(t.Context())
+		assert.Zero(t, time.Since(start), "Stop waited for the dial to time out")
+		assert.Empty(t, errChan)
 	})
 }
 
