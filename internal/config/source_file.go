@@ -10,14 +10,17 @@ import (
 // FileSource reads routes from a file on disk, re-reading it every time Reload is called.
 type FileSource struct {
 	path       string
+	providers  []string
 	updateChan chan struct{}
 	stopChan   chan struct{}
 }
 
-// NewFileSource creates a source that reads routes from the file at the given path.
-func NewFileSource(path string) *FileSource {
+// NewFileSource creates a source that reads routes from the file at the given path. Routes may only use the
+// certificate providers with the given names.
+func NewFileSource(path string, providers []string) *FileSource {
 	return &FileSource{
 		path:       path,
+		providers:  providers,
 		updateChan: make(chan struct{}, 1),
 		stopChan:   make(chan struct{}, 1),
 	}
@@ -51,7 +54,7 @@ func (f *FileSource) Validate() error {
 	}
 	defer configFile.Close()
 
-	_, _, err = Parse(configFile)
+	_, _, err = Parse(configFile, f.providers)
 	if err != nil {
 		return fmt.Errorf("failed to parse config file: %w", err)
 	}
@@ -76,7 +79,7 @@ func (f *FileSource) run(ctx context.Context, updateRoutes RouteUpdater, errChan
 				}
 				defer configFile.Close()
 
-				routes, fallback, err := Parse(configFile)
+				routes, fallback, err := Parse(configFile, f.providers)
 				if err != nil {
 					errChan <- fmt.Errorf("failed to parse config file: %w", err)
 					return

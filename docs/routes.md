@@ -90,9 +90,9 @@ followed, and the normal error handling is used instead.
 provider selfsigned
 ```
 
-Specifies a particular certificate provider (from those [configured](setup.md#certificate_providers))
-that should be used for a particular route. This is optional, and not required
-in normal use.
+Specifies a particular certificate provider that should be used for a particular
+route: `lego`, `selfsigned`, or one defined in [`ACME_PROVIDERS`](setup.md#acme_providers).
+This is optional, and not required in normal use.
 
 ### `header add`
 

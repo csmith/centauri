@@ -35,7 +35,7 @@ func waitForRoutes(t *testing.T, updates chan []*proxy.Route) []*proxy.Route {
 func noopUpdater(_ context.Context, _ []*proxy.Route, _ *proxy.Route) {}
 
 func Test_FileSource_StartAppliesConfigFromFile(t *testing.T) {
-	source := NewFileSource(writeConfigFile(t, validFileConfig))
+	source := NewFileSource(writeConfigFile(t, validFileConfig), nil)
 
 	updates := make(chan []*proxy.Route, 1)
 	err := source.Start(
@@ -56,7 +56,7 @@ func Test_FileSource_StartAppliesConfigFromFile(t *testing.T) {
 
 func Test_FileSource_ReloadRereadsTheFile(t *testing.T) {
 	path := writeConfigFile(t, validFileConfig)
-	source := NewFileSource(path)
+	source := NewFileSource(path, nil)
 
 	updates := make(chan []*proxy.Route, 1)
 	err := source.Start(
@@ -82,7 +82,7 @@ func Test_FileSource_ReloadRereadsTheFile(t *testing.T) {
 }
 
 func Test_FileSource_ReloadCoalescesPendingUpdates(t *testing.T) {
-	source := NewFileSource(writeConfigFile(t, validFileConfig))
+	source := NewFileSource(writeConfigFile(t, validFileConfig), nil)
 
 	source.Reload()
 	source.Reload()
@@ -90,7 +90,7 @@ func Test_FileSource_ReloadCoalescesPendingUpdates(t *testing.T) {
 }
 
 func Test_FileSource_reportsErrorsForMissingFile(t *testing.T) {
-	source := NewFileSource(filepath.Join(t.TempDir(), "missing.conf"))
+	source := NewFileSource(filepath.Join(t.TempDir(), "missing.conf"), nil)
 
 	errChan := make(chan error, 1)
 	require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
@@ -105,7 +105,7 @@ func Test_FileSource_reportsErrorsForMissingFile(t *testing.T) {
 }
 
 func Test_FileSource_reportsErrorsForInvalidConfig(t *testing.T) {
-	source := NewFileSource(writeConfigFile(t, "upstream 127.0.0.1:8080\n"))
+	source := NewFileSource(writeConfigFile(t, "upstream 127.0.0.1:8080\n"), nil)
 
 	errChan := make(chan error, 1)
 	require.NoError(t, source.Start(t.Context(), noopUpdater, errChan))
@@ -138,7 +138,7 @@ func Test_FileSource_Validate(t *testing.T) {
 				path = writeConfigFile(t, tt.content)
 			}
 
-			err := NewFileSource(path).Validate()
+			err := NewFileSource(path, nil).Validate()
 			if tt.wantErr == "" {
 				assert.NoError(t, err)
 			} else {

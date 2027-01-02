@@ -27,6 +27,7 @@ const (
 // standard routes config format. See docs/network-config.md for details.
 type NetworkSource struct {
 	address              string
+	providers            []string
 	reconnectInterval    time.Duration
 	initialConfigTimeout time.Duration
 	dial                 func(ctx context.Context, network, address string) (net.Conn, error)
@@ -34,10 +35,12 @@ type NetworkSource struct {
 	done                 chan struct{}
 }
 
-// NewNetworkSource creates a source that reads routes from the config server at the given address.
-func NewNetworkSource(address string) *NetworkSource {
+// NewNetworkSource creates a source that reads routes from the config server at the given address. Routes may only
+// use the certificate providers with the given names.
+func NewNetworkSource(address string, providers []string) *NetworkSource {
 	return &NetworkSource{
 		address:              address,
+		providers:            providers,
 		reconnectInterval:    defaultReconnectInterval,
 		initialConfigTimeout: defaultInitialConfigTimeout,
 		dial:                 (&net.Dialer{}).DialContext,
@@ -213,7 +216,7 @@ func (n *NetworkSource) readAndApplyConfig(ctx context.Context, conn net.Conn, u
 
 	slog.Debug("Received config from network", "size", payloadLength)
 
-	routes, fallback, err := Parse(bytes.NewReader(payload))
+	routes, fallback, err := Parse(bytes.NewReader(payload), n.providers)
 	if err != nil {
 		return fmt.Errorf("failed to parse config: %w", err)
 	}

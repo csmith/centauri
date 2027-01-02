@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -17,9 +18,10 @@ import (
 	"golang.org/x/net/idna"
 )
 
-// Parse reads a configuration file from the given reader, and returns the routes that it contains.
-func Parse(reader io.Reader) (routes []*proxy.Route, fallback *proxy.Route, err error) {
-	p := &parser{}
+// Parse reads a configuration file from the given reader, and returns the routes that it contains. Routes may only
+// use the certificate providers with the given names.
+func Parse(reader io.Reader, providers []string) (routes []*proxy.Route, fallback *proxy.Route, err error) {
+	p := &parser{providers: providers}
 	scanner := bufio.NewScanner(reader)
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := strings.TrimSpace(scanner.Text())
@@ -43,6 +45,7 @@ func Parse(reader io.Reader) (routes []*proxy.Route, fallback *proxy.Route, err 
 }
 
 type parser struct {
+	providers []string
 	routes    []*proxy.Route
 	fallback  *proxy.Route
 	route     *proxy.Route
@@ -119,7 +122,11 @@ func (p *parser) parseProvider(args string) error {
 	if p.route.Provider != "" {
 		return fmt.Errorf("route %s has multiple providers", p.route.Domains)
 	}
-	p.route.Provider = args
+	provider := strings.TrimSpace(args)
+	if !slices.Contains(p.providers, provider) {
+		return fmt.Errorf("unknown certificate provider: %q", provider)
+	}
+	p.route.Provider = provider
 	return nil
 }
 

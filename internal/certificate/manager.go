@@ -66,7 +66,7 @@ func (m *Manager) GetCertificate(
 	}
 
 	if cert == nil {
-		slog.Info("Obtaining new certificate", "domain", subject, "altNames", altNames)
+		slog.Info("Obtaining new certificate", "provider", supplierName, "domain", subject, "altNames", altNames)
 		return m.obtain(ctx, supplier, supplierName, subject, altNames)
 	}
 
@@ -75,7 +75,7 @@ func (m *Manager) GetCertificate(
 	}
 
 	if cert.ShouldRenew() {
-		slog.Info("Renewing certificate", "domain", subject, "altNames", altNames)
+		slog.Info("Renewing certificate", "provider", supplierName, "domain", subject, "altNames", altNames)
 		return m.obtain(ctx, supplier, supplierName, subject, altNames)
 	}
 

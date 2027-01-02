@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/tls"
 	"encoding/binary"
@@ -749,6 +750,86 @@ func Test_Run_ObtainsCertificatesUsingAcmeWithConfiguredKeyTypes(t *testing.T) {
 	assert.Equal(t, certcrypto.EC256, keyType)
 }
 
+func Test_Run_ObtainsCertificatesUsingSeveralAcmeProviders(t *testing.T) {
+	p := startPebble(t, "pebble-config.json")
+	dataDir := t.TempDir()
+
+	c := startCentauri(t, map[string]string{
+		"CONFIG": writeConfig(t, "several-providers.conf", "UPSTREAM", startStaticServer(t)),
+		"ACME_PROVIDERS": "name=unreachable directory=https://127.0.0.1:1/dir; " +
+			"name=one directory=" + p.directory + "; " +
+			"name=two directory=" + p.directory + " profile=shortlived key-type=RSA2048",
+		"CERTIFICATE_PROVIDERS":           "one",
+		"DNS_PROVIDER":                    "exec",
+		"EXEC_PATH":                       testdata.Path("update.sh"),
+		"CHALLTESTSRV_MANAGEMENT_ADDRESS": p.challengeManagementAddress,
+		"ACME_DISABLE_PROPAGATION_CHECK":  "true",
+		"USER_DATA":                       filepath.Join(dataDir, "user.pem"),
+		"CERTIFICATE_STORE":               filepath.Join(dataDir, "certs.json"),
+		"LEGO_CA_CERTIFICATES":            testdata.Path("pebble.minica.pem"),
+	})
+
+	c.waitReady(t, "one.example.com")
+	c.waitReady(t, "two.example.com")
+
+	res, err := proxyGet(c.httpsPort, "https://one.example.com/test")
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	assert.IsType(t, &ecdsa.PublicKey{}, res.TLS.PeerCertificates[0].PublicKey)
+
+	res, err = proxyGet(c.httpsPort, "https://two.example.com/test")
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	leaf := res.TLS.PeerCertificates[0]
+	assert.IsType(t, &rsa.PublicKey{}, leaf.PublicKey)
+	assert.Less(t, leaf.NotAfter.Sub(leaf.NotBefore), 7*24*time.Hour)
+
+	assert.FileExists(t, filepath.Join(dataDir, "user-one.pem"))
+	assert.FileExists(t, filepath.Join(dataDir, "user-two.pem"))
+}
+
+func Test_Run_ErrorsIfProvidersAreMisconfigured(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  map[string]string
+		err  string
+	}{
+		{
+			"ACME_PROVIDERS with a setting it replaces",
+			map[string]string{"ACME_PROVIDERS": "name=lego", "ACME_KEY_TYPE": "EC384"},
+			"acme-providers can't be used with: acme-key-type",
+		},
+		{
+			"invalid ACME_PROVIDERS",
+			map[string]string{"ACME_PROVIDERS": "directory=https://example.com/"},
+			"invalid ACME providers",
+		},
+		{
+			"default CERTIFICATE_PROVIDERS without lego",
+			map[string]string{"ACME_PROVIDERS": "name=other"},
+			`unknown provider in certificate providers: "lego"`,
+		},
+		{
+			"undefined provider in CERTIFICATE_PROVIDERS",
+			map[string]string{"CERTIFICATE_PROVIDERS": "selfsigned missing"},
+			`unknown provider in certificate providers: "missing"`,
+		},
+		{
+			"undefined provider in a route",
+			map[string]string{
+				"VALIDATE": "true",
+				"CONFIG":   writeConfig(t, "several-providers.conf", "UPSTREAM", "127.0.0.1:8080"),
+			},
+			`line 3: unknown certificate provider: "one"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.ErrorContains(t, runTest(make(chan os.Signal, 1), tt.cfg), tt.err)
+		})
+	}
+}
+
 func Test_Run_ErrorsIfKeyTypeIsUnknown(t *testing.T) {
 	err := runTest(make(chan os.Signal, 1), map[string]string{
 		"CONFIG":            writeConfig(t, "simple-proxy.conf", "UPSTREAM", "localhost:1"),
@@ -947,17 +1028,26 @@ func Test_Run_ClosesIdleConnections(t *testing.T) {
 }
 
 func runTest(signalChan <-chan os.Signal, cfg map[string]string) error {
+	// Use a new flag set each time, so that flags set by previous tests don't count as having been set.
+	flags := flag.NewFlagSet(os.Args[0], flag.ExitOnError)
 	flag.CommandLine.VisitAll(func(f *flag.Flag) {
 		if !strings.HasPrefix(f.Name, "test") {
 			if err := f.Value.Set(f.DefValue); err != nil {
 				panic(fmt.Sprintf("Failed to reset flag %s to its default %s: %v", f.Name, f.DefValue, err))
 			}
 		}
+		flags.Var(f.Value, f.Name, f.Usage)
 	})
+	flag.CommandLine = flags
 
 	// Avoid the default ports, which may already be in use. Tests can override these.
 	ports := freePorts(2)
-	env := map[string]string{"HTTP_PORT": strconv.Itoa(ports[0]), "HTTPS_PORT": strconv.Itoa(ports[1])}
+	env := map[string]string{
+		"HTTP_PORT":  strconv.Itoa(ports[0]),
+		"HTTPS_PORT": strconv.Itoa(ports[1]),
+		// Pebble's DNS server is updated immediately.
+		"ACME_PROPAGATION_DELAY": "0s",
+	}
 	maps.Copy(env, cfg)
 
 	for key, value := range env {

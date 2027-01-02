@@ -5,11 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -112,6 +114,11 @@ var (
 		"",
 		"Base64-url-encoded HMAC for ACME external account binding",
 	)
+	acmeProviders = flag.String(
+		"acme-providers",
+		"",
+		"Semicolon separated list of ACME providers, in place of the settings for a single one",
+	)
 	acmeDirectory          = flag.String("acme-directory", lego.DirectoryURLLetsEncrypt, "ACME directory to use")
 	acmeProfile            = flag.String("acme-profile", "", "Profile to use when requesting a certificate")
 	acmeKeyType            = flag.String("acme-key-type", "EC384", "Type of key to use for ACME certificates")
@@ -178,7 +185,17 @@ func run(args []string, signalChan <-chan os.Signal) error {
 
 	errChan := make(chan error)
 
-	configSource, err := createConfigSource(*selectedConfigSource)
+	legoConfigs, err := createLegoConfigs()
+	if err != nil {
+		return err
+	}
+
+	providers := append(slices.Collect(maps.Keys(legoConfigs)), certificate.SelfSignedProvider)
+	if err := checkPreferredProviders(providers); err != nil {
+		return err
+	}
+
+	configSource, err := createConfigSource(*selectedConfigSource, providers)
 	if err != nil {
 		return fmt.Errorf("invalid config source specified: %v", err)
 	}
@@ -196,10 +213,10 @@ func run(args []string, signalChan <-chan os.Signal) error {
 	defer cancel()
 
 	var provider proxy.CertificateProvider
-	legoConnected := make(chan struct{})
+	legoConnected := make(chan struct{}, 1)
 	if f.UsesCertificates() {
 		var err error
-		provider, err = certProvider(ctx, func() { close(legoConnected) })
+		provider, err = certProvider(ctx, legoConfigs, legoConnected)
 		if err != nil {
 			return fmt.Errorf("error creating certificate providers: %v", err)
 		}
@@ -266,11 +283,14 @@ func run(args []string, signalChan <-chan os.Signal) error {
 }
 
 func checkCertificatesOnConnect(ctx context.Context, connected <-chan struct{}, manager *proxy.Manager) {
-	select {
-	case <-connected:
-		slog.Info("Checking for certificate validity now ACME server is available...")
-		manager.CheckCertificates(ctx)
-	case <-ctx.Done():
+	for {
+		select {
+		case <-connected:
+			slog.Info("Checking for certificate validity now ACME server is available...")
+			manager.CheckCertificates(ctx)
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
@@ -314,12 +334,12 @@ type routeSource interface {
 	Validate() error
 }
 
-func createConfigSource(name string) (routeSource, error) {
+func createConfigSource(name string, providers []string) (routeSource, error) {
 	switch strings.ToLower(name) {
 	case "file":
-		return config.NewFileSource(*configPath), nil
+		return config.NewFileSource(*configPath, providers), nil
 	case "network":
-		return config.NewNetworkSource(*configNetworkAddr), nil
+		return config.NewNetworkSource(*configNetworkAddr, providers), nil
 	default:
 		return nil, fmt.Errorf("unknown config source: %s", name)
 	}
@@ -343,15 +363,8 @@ func createCertificateStore(name string) (certificate.Store, error) {
 	}
 }
 
-// certProvider assembles the certificate provider from the configured store and suppliers. If no DNS provider
-// is configured, a warning is logged and only the selfsigned supplier is used. Otherwise, the lego supplier
-// connects to the ACME server, and onLegoConnected is called if that only succeeds after startup.
-func certProvider(ctx context.Context, onLegoConnected func()) (proxy.CertificateProvider, error) {
-	store, err := createCertificateStore(*certificateStoreType)
-	if err != nil {
-		return nil, fmt.Errorf("certificate store error: %v", err)
-	}
-
+// createLegoConfigs returns the config for each ACME provider, keyed by name, without a DNS provider.
+func createLegoConfigs() (map[string]*certificate.LegoSupplierConfig, error) {
 	keyType, err := certcrypto.ToKeyType(*acmeKeyType)
 	if err != nil {
 		return nil, fmt.Errorf("invalid ACME key type: %w", err)
@@ -362,37 +375,87 @@ func certProvider(ctx context.Context, onLegoConnected func()) (proxy.Certificat
 		return nil, fmt.Errorf("invalid ACME account key type: %w", err)
 	}
 
-	var legoConfig *certificate.LegoSupplierConfig
+	single := certificate.LegoSupplierConfig{
+		Path:                    *userDataPath,
+		Email:                   *acmeEmail,
+		DirUrl:                  *acmeDirectory,
+		KeyType:                 keyType,
+		AccountKeyType:          accountKeyType,
+		DisablePropagationCheck: *acmeDisablePropagation,
+		PropagationDelay:        *acmePropagationDelay,
+		Profile:                 *acmeProfile,
+		ExternalAccountKid:      *acmeExternalAccountKid,
+		ExternalAccountHmac:     *acmeExternalAccountHmac,
+		OverallRequestLimit:     *acmeOverallLimit,
+		ObtainInterval:          *acmeObtainInterval,
+		Resolvers:               certificate.ParseResolvers(*acmeResolvers),
+		Timeout:                 *acmeOverallTimeout,
+	}
+	if *acmeProviders == "" {
+		return map[string]*certificate.LegoSupplierConfig{certificate.LegoProvider: &single}, nil
+	}
+
+	var conflicts []string
+	flag.Visit(func(f *flag.Flag) {
+		if name, ok := strings.CutPrefix(f.Name, "acme-"); ok && certificate.IsLegoProviderSetting(name) {
+			conflicts = append(conflicts, f.Name)
+		}
+	})
+	if len(conflicts) > 0 {
+		return nil, fmt.Errorf("acme-providers can't be used with: %s", strings.Join(conflicts, ", "))
+	}
+
+	configs, err := certificate.ParseLegoProviders(*acmeProviders, single)
+	if err != nil {
+		return nil, fmt.Errorf("invalid ACME providers: %w", err)
+	}
+	return configs, nil
+}
+
+func checkPreferredProviders(defined []string) error {
+	for name := range strings.FieldsSeq(*certificateProv) {
+		if !slices.Contains(defined, name) {
+			return fmt.Errorf("unknown provider in certificate providers: %q", name)
+		}
+	}
+	return nil
+}
+
+// certProvider assembles the certificate provider from the configured store and suppliers. If no DNS provider
+// is configured, a warning is logged and only the selfsigned supplier is used. Otherwise, the lego suppliers
+// connect to their ACME servers, and legoConnected is notified when that only succeeds after startup.
+func certProvider(
+	ctx context.Context,
+	legoConfigs map[string]*certificate.LegoSupplierConfig,
+	legoConnected chan<- struct{},
+) (proxy.CertificateProvider, error) {
+	store, err := createCertificateStore(*certificateStoreType)
+	if err != nil {
+		return nil, fmt.Errorf("certificate store error: %v", err)
+	}
+
 	if *dnsProviderName == "" {
-		slog.Warn("Unable to create lego certificate supplier: no DNS provider specified")
+		slog.Warn("Unable to create ACME certificate suppliers: no DNS provider specified")
+		legoConfigs = nil
 	} else if dnsProvider, err := legotapas.CreateProvider(*dnsProviderName); err != nil {
 		return nil, fmt.Errorf("unable to create DNS provider %s: %w", *dnsProviderName, err)
 	} else {
-		legoConfig = &certificate.LegoSupplierConfig{
-			Path:                    *userDataPath,
-			Email:                   *acmeEmail,
-			DirUrl:                  *acmeDirectory,
-			KeyType:                 keyType,
-			AccountKeyType:          accountKeyType,
-			DnsProvider:             dnsProvider,
-			DisablePropagationCheck: *acmeDisablePropagation,
-			PropagationDelay:        *acmePropagationDelay,
-			Profile:                 *acmeProfile,
-			ExternalAccountKid:      *acmeExternalAccountKid,
-			ExternalAccountHmac:     *acmeExternalAccountHmac,
-			OverallRequestLimit:     *acmeOverallLimit,
-			ObtainInterval:          *acmeObtainInterval,
-			Resolvers:               certificate.ParseResolvers(*acmeResolvers),
-			Timeout:                 *acmeOverallTimeout,
+		for _, legoConfig := range legoConfigs {
+			legoConfig.DnsProvider = dnsProvider
 		}
 	}
 
 	provider, err := certificate.NewProvider(ctx,
 		certificate.ProviderConfig{
-			Store:              store,
-			Lego:               legoConfig,
-			OnLegoConnected:    onLegoConnected,
-			PreferredSuppliers: strings.Split(*certificateProv, " "),
+			Store: store,
+			Lego:  legoConfigs,
+			OnLegoConnected: func() {
+				select {
+				case legoConnected <- struct{}{}:
+				default:
+				}
+			},
+			PreferredSuppliers: strings.Fields(*certificateProv),
 			WildcardDomains:    strings.Split(*wildcardDomains, " "),
 			UseStaples:         *useStaples,
 		},

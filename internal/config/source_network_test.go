@@ -47,7 +47,7 @@ type pipeDialer struct {
 func newPipeSource(t *testing.T) (*NetworkSource, *pipeDialer) {
 	t.Helper()
 	d := &pipeDialer{t: t, conns: make(chan net.Conn, 10)}
-	source := NewNetworkSource("config.test:1234")
+	source := NewNetworkSource("config.test:1234", nil)
 	source.dial = d.dial
 	return source, d
 }
@@ -83,7 +83,7 @@ func Test_NetworkSource_ConnectsAndReceivesConfig(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	source := NewNetworkSource(listener.Addr().String())
+	source := NewNetworkSource(listener.Addr().String(), nil)
 
 	routesCalled := make(chan struct{})
 	updateRoutes := func(_ context.Context, routes []*proxy.Route, fallback *proxy.Route) {
@@ -173,7 +173,7 @@ func Test_NetworkSource_ErrorsOnUnsupportedVersion(t *testing.T) {
 
 func Test_NetworkSource_RequiresAddress(t *testing.T) {
 
-	err := NewNetworkSource("").Start(t.Context(), noopUpdater, make(chan error))
+	err := NewNetworkSource("", nil).Start(t.Context(), noopUpdater, make(chan error))
 
 	assert.ErrorContains(t, err, "address must be specified")
 }

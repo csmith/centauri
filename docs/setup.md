@@ -151,10 +151,11 @@ directory.
 ### `CERTIFICATE_PROVIDERS`
 
 - **Default**: `lego selfsigned`
-- **Options**: `lego`, `selfsigned`, or multiple separated by spaces
+- **Options**: `lego`, `selfsigned`, any name defined in
+  [`ACME_PROVIDERS`](#acme_providers), or multiple separated by spaces
 
 An ordered list of providers to use to obtain certificates. Individual
-routes may request a specific provider in their [config](routes.md).
+routes may request a specific provider in their [config](routes.md#provider).
 
 The default configuration will use lego to obtain ACME certificates if a
 [DNS provider](#dns_provider) is configured; otherwise it falls back to self-signed
@@ -407,6 +408,36 @@ HTTPREQ_ENDPOINT: https://httpreq.example.com/
 HTTPREQ_USERNAME: dade
 HTTPREQ_PASSWORD: h4ck_7h3_p14n37
 ```
+
+### `ACME_PROVIDERS`
+
+- **Default**: -
+
+A semicolon-delimited list of ACME providers, for using several ACME servers
+or different settings for the same one. Each provider is a space-delimited list
+of `key=value` pairs:
+
+```env
+ACME_PROVIDERS: "name=le email=you@example.com; name=other directory=https://acme.example.net/directory profile=short key-type=mldsa44"
+CERTIFICATE_PROVIDERS: "le"
+```
+
+Each provider must have a `name`, which is used to refer to it in
+[`CERTIFICATE_PROVIDERS`](#certificate_providers) and a route's
+[`provider`](routes.md#provider). The other keys are the names of the settings
+below without the `ACME_` prefix, in lowercase and with hyphens:
+
+- `directory`, `profile`, `key-type`, `overall-request-limit` and `obtain-interval`
+- `email`, `account-key-type`, `external-kid` and `external-hmac`
+
+Any that are left out have the same default as the setting. These settings can't
+be used on their own when `ACME_PROVIDERS` is set; the rest apply to every
+provider. There's no `lego` provider unless one is given that name, so
+`CERTIFICATE_PROVIDERS` usually needs to be changed too.
+
+The ACME user data for the provider called `lego` is stored in
+[`USER_DATA`](#user_data). Other providers have their name added to the
+filename, e.g. `user-le.pem`.
 
 ### `ACME_EMAIL`
 
