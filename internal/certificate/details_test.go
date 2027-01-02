@@ -228,7 +228,7 @@ func Test_Details_ShouldRenew(t *testing.T) {
 		ariRenewalTime time.Time
 		want           bool
 	}{
-		// No ARI - renews with a third of the lifetime left
+		// No ARI - renews with a third of the lifetime left, or a day if that's longer
 		{
 			name:      "No ARI, more than a third of lifetime left",
 			notBefore: time.Now().Add(-59 * day),
@@ -252,6 +252,18 @@ func Test_Details_ShouldRenew(t *testing.T) {
 			notBefore: time.Now().Add(-5 * day),
 			notAfter:  time.Now().Add(day),
 			want:      true,
+		},
+		{
+			name:      "No ARI, more than a third but less than a day left",
+			notBefore: time.Now().Add(-11 * time.Hour),
+			notAfter:  time.Now().Add(13 * time.Hour),
+			want:      true,
+		},
+		{
+			name:      "No ARI, third of lifetime is under a day but more than a day left",
+			notBefore: time.Now().Add(-10 * time.Hour),
+			notAfter:  time.Now().Add(25 * time.Hour),
+			want:      false,
 		},
 		{
 			name:      "No ARI, cert already expired",
