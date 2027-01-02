@@ -382,9 +382,15 @@ func Test_upstreamTransport_onlySendsSafeTargets(t *testing.T) {
 			false,
 		},
 		{
-			"non-ASCII whitespace in query",
+			"space and non-ASCII in query",
 			http.MethodGet,
-			url.URL{Path: "/", RawQuery: "a\xa0HTTP/1.0"},
+			url.URL{Path: "/", RawQuery: "é HTTP/1.0"},
+			false,
+		},
+		{
+			"opaque with non-ASCII query",
+			http.MethodGet,
+			url.URL{Opaque: "//other.example/", RawQuery: "é"},
 			false,
 		},
 		{
@@ -431,6 +437,105 @@ func Test_upstreamTransport_onlySendsSafeTargets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_upstreamTransport_encodesNonASCIIQueries(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+		want  string
+	}{
+		{
+			"UTF-8",
+			"q=café",
+			"q=caf%C3%A9",
+		},
+		{
+			"invalid UTF-8",
+			"a\xa0HTTP/1.0",
+			"a%A0HTTP/1.0",
+		},
+		{
+			"everything else is kept",
+			"b=é&a=%c3%A9&b=+%20&&=;c=%zz&a=[|]\"<>\\^`{}/?:@!$'()*,~",
+			"b=%C3%A9&a=%c3%A9&b=+%20&&=;c=%zz&a=[|]\"<>\\^`{}/?:@!$'()*,~",
+		},
+		{
+			"ASCII",
+			"b=2&a=%c3%A9&b=1",
+			"b=2&a=%c3%A9&b=1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sent := ""
+			transport := &upstreamTransport{
+				next: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					sent = req.URL.RequestURI()
+					return &http.Response{Body: http.NoBody}, nil
+				}),
+			}
+			request := sanitisedRequest(
+				t,
+				&Route{
+					Upstreams: []Upstream{
+						{Host: "upstream:8080"},
+					},
+				},
+				"http://upstream:8080/s",
+			)
+			request.URL.RawQuery = tt.query
+
+			response, err := transport.RoundTrip(request)
+			require.NoError(t, err)
+			_ = response.Body.Close()
+			assert.Equal(t, "/s?"+tt.want, sent)
+			assert.Equal(t, tt.query, request.URL.RawQuery, "caller's request was modified")
+		})
+	}
+}
+
+func Test_Rewriter_RewriteResponse_EncodesNonASCIIQueriesToErrorUpstreams(t *testing.T) {
+	received := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received <- r.RequestURI
+		if r.URL.Path == "/error" {
+			w.Header().Set("Location", "/page?to=é")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("error page"))
+	}))
+	defer server.Close()
+
+	response := newUpstreamResponse(
+		t,
+		&Route{
+			Domains: []string{"example.com"},
+			Upstreams: []Upstream{
+				{Host: "upstream:8080"},
+			},
+			ErrorMappings: []ErrorMapping{
+				{
+					Status:   http.StatusNotFound,
+					Upstream: server.Listener.Addr().String(),
+					Path:     "/error",
+					RawQuery: "from=é",
+				},
+			},
+		},
+		http.MethodGet,
+		http.StatusNotFound,
+	)
+	require.NoError(t, newTestRewriter().RewriteResponse(response))
+	defer response.Body.Close()
+
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "error page", string(body))
+	require.Len(t, received, 2)
+	assert.Equal(t, "/error?from=%C3%A9", <-received)
+	assert.Equal(t, "/page?to=%C3%A9", <-received)
 }
 
 func Test_upstreamTransport_refusesPooledConnectionsToOtherRoutesUpstreams(t *testing.T) {

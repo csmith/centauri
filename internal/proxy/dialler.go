@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // BlockReason describes why a request to an upstream was refused.
@@ -79,6 +80,8 @@ func (t *upstreamTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, t.block(req, BlockedTarget, ErrTargetNotAllowed)
 	}
 
+	req = withASCIIQuery(req)
+
 	// Targets come from clients and from redirects by error upstreams, so a bad one isn't a bug.
 	if !hasSafeTarget(req) {
 		closeBody(req)
@@ -100,6 +103,28 @@ func closeBody(req *http.Request) {
 	if req.Body != nil {
 		_ = req.Body.Close()
 	}
+}
+
+// withASCIIQuery returns the request with any non-ASCII bytes in its query percent-encoded, and everything else in the
+// query as it was. The given request isn't modified.
+func withASCIIQuery(req *http.Request) *http.Request {
+	var query strings.Builder
+	for i := range len(req.URL.RawQuery) {
+		if c := req.URL.RawQuery[i]; c >= utf8.RuneSelf {
+			fmt.Fprintf(&query, "%%%02X", c)
+		} else {
+			query.WriteByte(c)
+		}
+	}
+	if query.Len() == len(req.URL.RawQuery) {
+		return req
+	}
+
+	target := *req.URL
+	target.RawQuery = query.String()
+	encoded := req.WithContext(req.Context())
+	encoded.URL = &target
+	return encoded
 }
 
 // hasSafeTarget reports whether http.Transport will send the request with a target in origin-form,

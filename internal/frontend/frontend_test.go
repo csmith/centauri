@@ -335,6 +335,13 @@ func Test_Context_CreateProxy_sendsOnlySafeTargetsToUpstream(t *testing.T) {
 			"/a%20b?c=%20d",
 		},
 		{
+			"non-ASCII query",
+			"/s?q=café",
+			"",
+			http.StatusOK,
+			"/s?q=caf%C3%A9",
+		},
+		{
 			"absolute-form",
 			"http://example.com/a?b",
 			"",
