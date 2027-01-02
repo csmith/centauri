@@ -86,6 +86,59 @@ func Test_Rewriter_RewriteResponse_ReplacesErrorResponsesFromUpstream(t *testing
 	assert.JSONEq(t, `{"error":"not found"}`, string(body))
 }
 
+func Test_Rewriter_RewriteResponse_KeepsAuthenticationChallenges(t *testing.T) {
+	original := []string{`Negotiate`, `Basic realm="upstream"`}
+	tests := []struct {
+		name        string
+		replacement []string
+		expected    []string
+	}{
+		{
+			name:     "error upstream sends none",
+			expected: original,
+		},
+		{
+			name:        "error upstream sends its own",
+			replacement: []string{`Basic realm="errors"`},
+			expected:    []string{`Basic realm="errors"`},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			errorUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				for _, challenge := range tt.replacement {
+					w.Header().Add("WWW-Authenticate", challenge)
+				}
+				_, _ = w.Write([]byte("replacement"))
+			}))
+			defer errorUpstream.Close()
+
+			response := newUpstreamResponse(
+				t,
+				&Route{
+					Upstreams: []Upstream{
+						{Host: "upstream:8080"},
+					},
+					ErrorMappings: []ErrorMapping{
+						{Status: 401, Upstream: errorUpstream.Listener.Addr().String()},
+					},
+				},
+				http.MethodGet,
+				401,
+			)
+			for _, challenge := range original {
+				response.Header.Add("WWW-Authenticate", challenge)
+			}
+
+			require.NoError(t, newTestRewriter().RewriteResponse(response))
+			defer response.Body.Close()
+
+			assert.Equal(t, tt.expected, response.Header.Values("WWW-Authenticate"))
+		})
+	}
+}
+
 func Test_Rewriter_RewriteResponse_StripsHopByHopHeadersFromReplacement(t *testing.T) {
 	errorUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Keep-Alive", "timeout=5")

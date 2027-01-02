@@ -44,8 +44,9 @@ func checkErrorRedirect(request *http.Request, via []*http.Request) error {
 
 // replaceWithUpstreamErrorPage replaces the given error response with one fetched from the upstream
 // configured for its status code, if there is one. The status code sent to the client is always the
-// one from the original response. It returns false - leaving the response untouched - if no error
-// mapping is configured for the status code or the mapped upstream could not be contacted.
+// one from the original response, as are any WWW-Authenticate headers unless the error upstream sends
+// its own. It returns false - leaving the response untouched - if no error mapping is configured for
+// the status code or the mapped upstream could not be contacted.
 func (r *Rewriter) replaceWithUpstreamErrorPage(response *http.Response) bool {
 	if response.Request == nil || response.Request.URL == nil {
 		return false
@@ -57,6 +58,11 @@ func (r *Rewriter) replaceWithUpstreamErrorPage(response *http.Response) bool {
 	}
 
 	removeHopByHopHeaders(replacement.Header)
+	// Clients can't authenticate without the challenge, which the error upstream is unlikely to know.
+	if challenges := response.Header.Values("WWW-Authenticate"); len(challenges) > 0 &&
+		len(replacement.Header.Values("WWW-Authenticate")) == 0 {
+		replacement.Header["Www-Authenticate"] = challenges
+	}
 	status, statusCode, request := response.Status, response.StatusCode, response.Request
 	if response.Body != nil {
 		_ = response.Body.Close()

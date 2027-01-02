@@ -66,7 +66,9 @@ it. When a request for the route results in the given status code — either
 because the upstream returned it, or because it could not be contacted at all
 (502) — Centauri makes a GET request to the mapped upstream and serves its
 headers and body to the client. The status code sent to the client is always
-the original one; the upstream's own status code is ignored.
+the original one; the upstream's own status code is ignored. Any
+`WWW-Authenticate` headers from the original response are also kept, unless the
+mapped upstream sends its own, so clients can still log in.
 
 If a path is specified then it is requested as-is (optionally with a query
 string); otherwise the original request's path and query string are passed on,
