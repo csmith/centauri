@@ -135,7 +135,11 @@ const badGatewayError = `<!doctype html>
 
 // handleError serves the default response when the reverse proxy can't get a usable response
 // from an upstream, and no error upstream serves one instead.
-func handleError(writer http.ResponseWriter, request *http.Request, err error) {
+func handleError(writer http.ResponseWriter, _ *http.Request, err error) {
+	if status := proxy.ErrorStatus(err); status != http.StatusBadGateway {
+		http.Error(writer, http.StatusText(status), status)
+		return
+	}
 	writer.WriteHeader(http.StatusBadGateway)
 	_, _ = writer.Write([]byte(badGatewayError))
 }

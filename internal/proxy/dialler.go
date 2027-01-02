@@ -28,17 +28,21 @@ var (
 	ErrUnsanitised = errors.New("request to upstream without sanitised headers blocked")
 	// ErrTargetNotAllowed indicates a request's URL wasn't to an upstream of the request's route.
 	ErrTargetNotAllowed = errors.New("request to non-upstream address blocked")
+	// ErrMalformedTarget indicates a request's target wasn't just a path and optional query.
+	ErrMalformedTarget = errors.New("request with malformed target refused")
 )
 
 // SECURITY INVARIANT: every request to an upstream is made with an upstreamTransport, which only
-// sends sanitised requests to the upstreams of the route they were routed with.
+// sends sanitised requests to the upstreams of the route they were routed with, with a request
+// target that is only a path and optional query.
 type upstreamTransport struct {
 	next    http.RoundTripper
 	onBlock func(BlockReason)
 }
 
 // newUpstreamTransport creates the transport used for all requests to upstreams. If onBlock is
-// non-nil it is called whenever a request or connection is refused.
+// non-nil it is called whenever a request or connection is refused because of a bug, rather than
+// because of a malformed target.
 func newUpstreamTransport(onBlock func(BlockReason)) *upstreamTransport {
 	dialer := &AllowlistDialer{
 		OnBlock: func() {
@@ -65,7 +69,7 @@ func (t *upstreamTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, t.block(req, BlockedUnsanitised, ErrUnsanitised)
 	}
 
-	if req.URL.Scheme != "http" || req.URL.User != nil || !DecisionFromContext(req.Context()).allowsDial(req.URL.Host) {
+	if req.URL.Scheme != "http" || !DecisionFromContext(req.Context()).allowsDial(req.URL.Host) {
 		slog.Error(
 			"Blocked request to an address that is not a configured upstream",
 			"host", req.Host,
@@ -75,6 +79,12 @@ func (t *upstreamTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, t.block(req, BlockedTarget, ErrTargetNotAllowed)
 	}
 
+	// Targets come from clients and from redirects by error upstreams, so a bad one isn't a bug.
+	if !hasSafeTarget(req) {
+		closeBody(req)
+		return nil, ErrMalformedTarget
+	}
+
 	return t.next.RoundTrip(req)
 }
 
@@ -82,10 +92,37 @@ func (t *upstreamTransport) block(req *http.Request, reason BlockReason, err err
 	if t.onBlock != nil {
 		t.onBlock(reason)
 	}
+	closeBody(req)
+	return err
+}
+
+func closeBody(req *http.Request) {
 	if req.Body != nil {
 		_ = req.Body.Close()
 	}
-	return err
+}
+
+// hasSafeTarget reports whether http.Transport will send the request with a target in origin-form,
+// or "*" for an OPTIONS request.
+func hasSafeTarget(req *http.Request) bool {
+	// The transport sends a CONNECT request's host as its target if it has no path.
+	if req.URL.Opaque != "" || req.URL.User != nil || req.Method == http.MethodConnect {
+		return false
+	}
+
+	target := req.URL.RequestURI()
+	if target == "*" {
+		return req.Method == http.MethodOptions
+	}
+	if !strings.HasPrefix(target, "/") {
+		return false
+	}
+	for i := range len(target) {
+		if target[i] <= ' ' || target[i] > '~' || target[i] == '#' {
+			return false
+		}
+	}
+	return true
 }
 
 // ErrDialNotAllowed is returned by AllowlistDialer when asked to connect to an address its policy

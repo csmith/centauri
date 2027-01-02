@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/url"
 	"sync/atomic"
 	"testing"
 
@@ -254,7 +255,6 @@ func Test_upstreamTransport_refusesRequestsNotToRoutesUpstream(t *testing.T) {
 	for _, target := range []string{
 		"http://other:8080/",
 		"https://upstream:8080/",
-		"http://user:pass@upstream:8080/",
 	} {
 		response, err := transport.RoundTrip(sanitisedRequest(t, route, target))
 		if response != nil {
@@ -262,7 +262,175 @@ func Test_upstreamTransport_refusesRequestsNotToRoutesUpstream(t *testing.T) {
 		}
 		require.ErrorIs(t, err, ErrTargetNotAllowed, target)
 	}
-	assert.Equal(t, []BlockReason{BlockedTarget, BlockedTarget, BlockedTarget}, blocked)
+	assert.Equal(t, []BlockReason{BlockedTarget, BlockedTarget}, blocked)
+}
+
+func Test_upstreamTransport_onlySendsSafeTargets(t *testing.T) {
+	tests := []struct {
+		name   string
+		method string
+		url    url.URL
+		sent   bool
+	}{
+		{
+			"path",
+			http.MethodGet,
+			url.URL{Path: "/a/b"},
+			true,
+		},
+		{
+			"empty path",
+			http.MethodGet,
+			url.URL{},
+			true,
+		},
+		{
+			"path with two leading slashes",
+			http.MethodGet,
+			url.URL{Path: "//a/b"},
+			true,
+		},
+		{
+			"escaped path",
+			http.MethodGet,
+			url.URL{Path: "/a b", RawPath: "/a%20b"},
+			true,
+		},
+		{
+			"path that needs escaping",
+			http.MethodGet,
+			url.URL{Path: "/é #"},
+			true,
+		},
+		{
+			"query",
+			http.MethodPost,
+			url.URL{Path: "/", RawQuery: "a=b%20c&d=[e|f]&g=http://example.net/?h"},
+			true,
+		},
+		{
+			"empty query",
+			http.MethodGet,
+			url.URL{Path: "/", ForceQuery: true},
+			true,
+		},
+		{
+			"OPTIONS *",
+			http.MethodOptions,
+			url.URL{Path: "*"},
+			true,
+		},
+
+		{
+			"GET *",
+			http.MethodGet,
+			url.URL{Path: "*"},
+			false,
+		},
+		{
+			"relative path",
+			http.MethodGet,
+			url.URL{Path: "a/b"},
+			false,
+		},
+		{
+			"opaque absolute-form",
+			http.MethodGet,
+			url.URL{Opaque: "http://other.example/"},
+			false,
+		},
+		{
+			"opaque authority",
+			http.MethodGet,
+			url.URL{Opaque: "//other.example/"},
+			false,
+		},
+		{
+			"opaque path",
+			http.MethodGet,
+			url.URL{Opaque: "/a"},
+			false,
+		},
+		{
+			"userinfo",
+			http.MethodGet,
+			url.URL{User: url.User("user"), Path: "/"},
+			false,
+		},
+		{
+			"CONNECT",
+			http.MethodConnect,
+			url.URL{},
+			false,
+		},
+		{
+			"CONNECT with a path",
+			http.MethodConnect,
+			url.URL{Path: "/"},
+			false,
+		},
+		{
+			"space in query",
+			http.MethodGet,
+			url.URL{Path: "/", RawQuery: "a HTTP/1.0"},
+			false,
+		},
+		{
+			"line break in query",
+			http.MethodGet,
+			url.URL{Path: "/", RawQuery: "a\r\nX-Real-IP: 1.3.3.7"},
+			false,
+		},
+		{
+			"non-ASCII whitespace in query",
+			http.MethodGet,
+			url.URL{Path: "/", RawQuery: "a\xa0HTTP/1.0"},
+			false,
+		},
+		{
+			"fragment in query",
+			http.MethodGet,
+			url.URL{Path: "/", RawQuery: "a#b"},
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sent := false
+			transport := &upstreamTransport{
+				next: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+					sent = true
+					return &http.Response{Body: http.NoBody}, nil
+				}),
+				onBlock: func(reason BlockReason) { t.Errorf("malformed target counted as blocked: %s", reason) },
+			}
+
+			request := sanitisedRequest(
+				t,
+				&Route{
+					Upstreams: []Upstream{
+						{Host: "upstream:8080"},
+					},
+				},
+				"http://upstream:8080/",
+			)
+			request.Method = tt.method
+			request.URL = &tt.url
+			request.URL.Scheme = "http"
+			request.URL.Host = "upstream:8080"
+
+			response, err := transport.RoundTrip(request)
+			if response != nil {
+				_ = response.Body.Close()
+			}
+			assert.Equal(t, tt.sent, sent)
+			if tt.sent {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrMalformedTarget)
+			}
+		})
+	}
 }
 
 func Test_upstreamTransport_refusesPooledConnectionsToOtherRoutesUpstreams(t *testing.T) {

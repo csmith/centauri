@@ -4,6 +4,8 @@
 
 - Warnings about failed upstream requests now include the route, the upstream
   and the reason for the failure
+- Requests with malformed targets are now rejected with a 400 error. Some could
+  make an upstream serve a virtual host that Centauri doesn't route to
 
 ## 2.13.0 - 2026-12-18
 

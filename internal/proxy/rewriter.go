@@ -108,14 +108,21 @@ func (r *Rewriter) RewriteResponse(response *http.Response) error {
 // either because it could not be contacted or because it could not be proxied. It satisfies the
 // signature of the ErrorHandler field of httputil.ReverseProxy. If the route maps the status code
 // to an error upstream then a response is served from it; otherwise fn is called to serve a
-// fallback response. If the client cancelled the request, fn is called without trying an error
-// upstream.
+// fallback response. If the client cancelled the request, or its target was malformed, fn is called
+// without trying an error upstream.
 func (r *Rewriter) RewriteError(
 	fn func(http.ResponseWriter, *http.Request, error),
 ) func(http.ResponseWriter, *http.Request, error) {
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if ClientCancelled(req) {
 			slog.Debug("Client cancelled request before upstream responded", "host", req.Host, "error", err)
+			fn(writer, req, err)
+			return
+		}
+
+		if errors.Is(err, ErrMalformedTarget) {
+			slog.Debug("Refused request with a malformed target", "host", req.Host)
+			r.rewriteHeaders(writer.Header(), req)
 			fn(writer, req, err)
 			return
 		}
@@ -162,6 +169,15 @@ func failureReason(req *http.Request, err error) string {
 	default:
 		return "response failed"
 	}
+}
+
+// ErrorStatus returns the status code to respond to the client with when its request fails with the
+// given error.
+func ErrorStatus(err error) int {
+	if errors.Is(err, ErrMalformedTarget) {
+		return http.StatusBadRequest
+	}
+	return http.StatusBadGateway
 }
 
 // ClientCancelled reports whether the given request failed because the client went away (for

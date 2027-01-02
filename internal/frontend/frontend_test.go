@@ -319,6 +319,92 @@ func sendUpgrade(
 	return response, conn, reader
 }
 
+func Test_Context_CreateProxy_sendsOnlySafeTargetsToUpstream(t *testing.T) {
+	tests := []struct {
+		name     string
+		target   string
+		headers  string
+		status   int
+		received string
+	}{
+		{
+			"origin-form",
+			"/a%20b?c=%20d",
+			"",
+			http.StatusOK,
+			"/a%20b?c=%20d",
+		},
+		{
+			"absolute-form",
+			"http://example.com/a?b",
+			"",
+			http.StatusOK,
+			"/a?b",
+		},
+		{
+			"opaque",
+			"x:http://internal.example.com/secret",
+			"",
+			http.StatusBadRequest,
+			"",
+		},
+		{
+			"opaque with upgrade",
+			"x:http://internal.example.com/secret",
+			"Connection: Upgrade\r\nUpgrade: websocket\r\n",
+			http.StatusBadRequest,
+			"",
+		},
+		{
+			"userinfo",
+			"http://a:b@example.com/",
+			"",
+			http.StatusBadRequest,
+			"",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			received := make(chan string, 2)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				received <- r.RequestURI
+			}))
+			defer upstream.Close()
+
+			var blocked atomic.Int32
+			fc := newTestContext(t, &proxy.Route{
+				Domains: []string{"example.com"},
+				Upstreams: []proxy.Upstream{
+					{Host: upstream.Listener.Addr().String()},
+				},
+				ErrorMappings: []proxy.ErrorMapping{
+					{Status: http.StatusBadGateway, Upstream: upstream.Listener.Addr().String(), Path: "/error"},
+				},
+			})
+			fc.Rewriter = proxy.NewRewriter(nil, func(proxy.BlockReason) { blocked.Add(1) })
+			proxyServer := httptest.NewServer(fc.createProxy())
+			defer proxyServer.Close()
+
+			conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", proxyServer.Listener.Addr().String())
+			require.NoError(t, err)
+			defer conn.Close()
+			_, err = fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: example.com\r\n%s\r\n", tt.target, tt.headers)
+			require.NoError(t, err)
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer response.Body.Close()
+
+			assert.Equal(t, tt.status, response.StatusCode)
+			assert.Zero(t, blocked.Load())
+			if tt.received == "" {
+				assert.Empty(t, received)
+			} else {
+				assert.Equal(t, tt.received, <-received)
+			}
+		})
+	}
+}
+
 func Test_Context_CreateProxy_doesNotUpgradeToH2C(t *testing.T) {
 	proxyServer, headers := newUpgradingProxy(t, "h2c")
 
