@@ -357,6 +357,10 @@ func (s *LegoSupplier) MinStapleValidity() time.Duration {
 	return time.Hour * 24
 }
 
+func (s *LegoSupplier) Directory() string {
+	return s.config.DirUrl
+}
+
 // connectWithBackoff calls Connect until it succeeds or the context is cancelled, waiting an exponentially
 // increasing amount of time between attempts. The attempted channel is closed once the first attempt has
 // finished, whether or not it succeeded.

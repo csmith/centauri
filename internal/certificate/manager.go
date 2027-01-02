@@ -23,6 +23,8 @@ type Supplier interface {
 	UpdateStaple(ctx context.Context, cert *Details) error
 	UpdateRenewalInfo(ctx context.Context, cert *Details) error
 	MinStapleValidity() time.Duration
+	// Directory is the ACME directory that certificates are obtained from, or blank if there isn't one.
+	Directory() string
 }
 
 // Manager is responsible for co-ordinating a certificate store and supplier, providing a means to obtain a valid
@@ -67,6 +69,22 @@ func (m *Manager) GetCertificate(
 
 	if cert == nil {
 		slog.Info("Obtaining new certificate", "provider", supplierName, "domain", subject, "altNames", altNames)
+		return m.obtain(ctx, supplier, supplierName, subject, altNames)
+	}
+
+	if cert.Directory == "" && supplier.Directory() != "" {
+		m.recordDirectory(supplier, cert)
+	}
+
+	if cert.Directory != supplier.Directory() {
+		slog.Info(
+			"Replacing certificate from a different ACME directory",
+			"provider", supplierName,
+			"domain", subject,
+			"altNames", altNames,
+			"previous", cert.Directory,
+			"configured", supplier.Directory(),
+		)
 		return m.obtain(ctx, supplier, supplierName, subject, altNames)
 	}
 
@@ -147,6 +165,7 @@ func (m *Manager) obtain(
 	}
 
 	cert.Provider = supplierName
+	cert.Directory = supplier.Directory()
 
 	m.updateRenewalInfo(ctx, supplier, cert, false)
 
@@ -155,6 +174,14 @@ func (m *Manager) obtain(
 	}
 
 	return cert.keyPair()
+}
+
+// recordDirectory assumes that a certificate with no recorded directory came from the supplier's current one.
+func (m *Manager) recordDirectory(supplier Supplier, cert *Details) {
+	cert.Directory = supplier.Directory()
+	if err := m.store.SaveCertificate(cert); err != nil {
+		slog.Error("Failed to save certificate's ACME directory", "error", err, "domain", cert.Subject)
+	}
 }
 
 // staple updates the OCSP staple for the cert and saves it in the store.

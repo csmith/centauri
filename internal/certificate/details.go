@@ -13,6 +13,9 @@ import (
 type Details struct {
 	Provider string `json:"provider"`
 	Issuer   string `json:"issuer"`
+	// Directory is the ACME directory the certificate was obtained from. It's blank for self-signed certificates,
+	// and those saved before it was recorded.
+	Directory string `json:"directory,omitempty"`
 
 	PrivateKey  string `json:"privateKey"`
 	Certificate string `json:"certificate"`

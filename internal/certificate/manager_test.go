@@ -58,6 +58,7 @@ type fakeSupplier struct {
 	subject         string
 	altNames        []string
 	shouldStaple    bool
+	directory       string
 	err             error
 }
 
@@ -85,6 +86,10 @@ func (f *fakeSupplier) UpdateRenewalInfo(_ context.Context, cert *Details) error
 
 func (f *fakeSupplier) MinStapleValidity() time.Duration {
 	return time.Hour
+}
+
+func (f *fakeSupplier) Directory() string {
+	return f.directory
 }
 
 var (
@@ -403,6 +408,76 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 	assert.Equal(t, cert, store.savedCert, "should save new cert")
 	assert.Equal(t, "example.com", supplier.subject)
 	assert.Equal(t, []string{"example.net"}, supplier.altNames)
+}
+
+func Test_Manager_GetCertificate_checksDirectory(t *testing.T) {
+	tests := []struct {
+		name     string
+		recorded string
+		replaced bool
+		saved    bool
+	}{
+		{"same directory", "https://new.example.com/", false, false},
+		{"different directory", "https://old.example.com/", true, true},
+		{"no recorded directory", "", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			details := func() *Details {
+				return &Details{
+					NotBefore:      time.Now().Add(time.Hour * -36),
+					NotAfter:       time.Now().Add(time.Hour * 36),
+					AriNextUpdate:  time.Now().Add(time.Hour),
+					Certificate:    certPem,
+					PrivateKey:     keyPem,
+					requiresStaple: &fs,
+				}
+			}
+			stored := details()
+			stored.Directory = tt.recorded
+			store := &fakeStore{certificate: stored}
+			supplier := &fakeSupplier{certificate: details(), directory: "https://new.example.com/"}
+
+			_, err := NewManager(
+				store,
+				map[string]Supplier{
+					"test": supplier,
+				},
+				[]string{"test"},
+				false,
+			).GetCertificate(t.Context(), "", "example.com", nil)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.replaced, supplier.subject != "")
+			if tt.saved {
+				require.NotNil(t, store.savedCert)
+				assert.Equal(t, "https://new.example.com/", store.savedCert.Directory)
+			} else {
+				assert.Nil(t, store.savedCert)
+			}
+		})
+	}
+}
+
+func Test_Manager_GetExistingCertificate_returnsCertificateFromAnotherDirectory(t *testing.T) {
+	c, err := NewManager(
+		&fakeStore{
+			certificate: &Details{
+				Directory:      "https://old.example.com/",
+				NotAfter:       time.Now().Add(time.Hour * 36),
+				Certificate:    certPem,
+				PrivateKey:     keyPem,
+				requiresStaple: &fs,
+			},
+		},
+		map[string]Supplier{
+			"test": &fakeSupplier{directory: "https://new.example.com/"},
+		},
+		[]string{"test"},
+		false,
+	).GetExistingCertificate("", "example.com", nil)
+	require.NoError(t, err)
+	assert.NotNil(t, c)
 }
 
 func Test_Manager_GetCertificate_returnsErrorIfSupplierFails(t *testing.T) {

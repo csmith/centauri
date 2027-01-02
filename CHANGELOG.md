@@ -5,6 +5,7 @@
 - Add an `ACME_PROVIDERS` setting to define several ACME providers, each with its
   own directory, profile, key type and account
 - Unknown names in `CERTIFICATE_PROVIDERS` or a route's `provider` are now errors
+- Changing `ACME_DIRECTORY` now replaces certificates from the old directory
 - Warnings about failed upstream requests now include the route, the upstream
   and the reason for the failure
 - Requests with malformed targets are now rejected with a 400 error. Some could

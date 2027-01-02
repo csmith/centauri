@@ -82,3 +82,7 @@ func (s *SelfSignedSupplier) UpdateRenewalInfo(_ context.Context, cert *Details)
 func (s *SelfSignedSupplier) MinStapleValidity() time.Duration {
 	return time.Second
 }
+
+func (s *SelfSignedSupplier) Directory() string {
+	return ""
+}

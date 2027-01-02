@@ -454,6 +454,10 @@ The URL of the ACME directory to obtain certificates from.
 For testing, change to the Let's Encrypt staging environment,
 which has more generous rate limits: `https://acme-staging-v02.api.letsencrypt.org/directory`.
 
+If this is changed, existing certificates are replaced with ones from the new
+directory. Centauri instances sharing a Redis certificate store must use the
+same directory, or they will keep replacing each other's certificates.
+
 ### `ACME_DISABLE_PROPAGATION_CHECK`
 
 - **Default**: `false`
