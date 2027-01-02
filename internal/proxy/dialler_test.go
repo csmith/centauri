@@ -173,7 +173,7 @@ func Test_Decision_allowsDial_refusesIfNotProxying(t *testing.T) {
 			{Host: "app:8080"},
 		},
 	}
-	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect} {
+	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect, OutcomeMalformed} {
 		decision := &Decision{outcome: outcome, route: route, upstream: route.Upstreams[0]}
 		assert.False(t, decision.allowsDial("app:8080"))
 	}

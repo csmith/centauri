@@ -414,7 +414,7 @@ func Test_Rewriter_RewriteRequest_ClearsAbsoluteUrlIfDecisionIsNotToProxy(t *tes
 			{Host: "hostname:8080"},
 		},
 	}
-	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect} {
+	for _, outcome := range []Outcome{OutcomeUnrouted, OutcomeRedirect, OutcomeMalformed} {
 		rewriter := &Rewriter{}
 
 		u, _ := url.Parse("http://127.0.0.1:9090/metrics")

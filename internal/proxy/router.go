@@ -6,7 +6,9 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -20,7 +22,7 @@ type Router struct {
 }
 
 // NewRouter creates a Router that passes requests for the manager's routes to next and the rest to
-// unrouted, redirecting secondary domains of RedirectToPrimary routes.
+// unrouted, redirecting secondary domains of RedirectToPrimary routes and refusing malformed hosts.
 func NewRouter(manager *Manager, next http.Handler, unrouted http.Handler) *Router {
 	return &Router{
 		manager:  manager,
@@ -40,6 +42,9 @@ func (r *Router) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		// Applied first so that the rules can't change where the redirect goes.
 		rewriteHeaders(writer.Header(), decision.route)
 		http.Redirect(writer, request, decision.redirect, http.StatusPermanentRedirect)
+	case OutcomeMalformed:
+		slog.Debug("Refused request with a malformed host", "host", request.Host)
+		http.Error(writer, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 	default:
 		slog.Debug("No route found for request", "host", request.Host)
 		r.unrouted.ServeHTTP(writer, request)
@@ -56,6 +61,8 @@ const (
 	OutcomeRedirect
 	// OutcomeProxy means the request should be proxied to the decision's upstream.
 	OutcomeProxy
+	// OutcomeMalformed means the request's host isn't valid, so the request should be refused.
+	OutcomeMalformed
 )
 
 // Decision is the result of routing a single request. It is made once, as early as possible,
@@ -74,6 +81,12 @@ type Decision struct {
 // Decide works out how the given request should be handled, using a single consistent view of
 // the configured routes. The upstream is chosen here, so it can't change later in the request.
 func (m *Manager) Decide(request *http.Request) *Decision {
+	// SECURITY INVARIANT: upstreams are sent the host as the client wrote it, so anything that could
+	// be read as a different host to the one routed must be refused before a route is chosen.
+	if !validAuthority(request.Host) {
+		return &Decision{outcome: OutcomeMalformed}
+	}
+
 	host := normaliseHost(request.Host)
 	route := m.routeForDomain(host)
 	if route == nil || len(route.Upstreams) == 0 {
@@ -110,7 +123,8 @@ func (d *Decision) Outcome() Outcome {
 	return d.outcome
 }
 
-// Host returns the normalised host the request was for: lowercase, with no port or trailing dot.
+// Host returns the normalised host the request was for: lowercase, with no port or trailing dot. It
+// is empty if the host was malformed.
 func (d *Decision) Host() string {
 	if d == nil {
 		return ""
@@ -182,7 +196,7 @@ func (h *HttpRedirector) ServeHTTP(writer http.ResponseWriter, request *http.Req
 	host := normaliseHost(request.Host)
 
 	// Make sure the host isn't garbage
-	if !IsDomainName(host) {
+	if !validAuthority(request.Host) || !IsDomainName(host) {
 		slog.Debug("Invalid host header from HTTP client, not redirecting", "host", request.Host)
 		writer.WriteHeader(http.StatusBadRequest)
 		return
@@ -196,6 +210,31 @@ func (h *HttpRedirector) ServeHTTP(writer http.ResponseWriter, request *http.Req
 		RawQuery: request.URL.RawQuery,
 	}
 	http.Redirect(writer, request, targetUrl.String(), http.StatusPermanentRedirect)
+}
+
+// validAuthority reports whether authority is a single domain name, IPv4 address or bracketed IPv6
+// address, optionally followed by a port. As in RFC 3986, the port may be empty.
+func validAuthority(authority string) bool {
+	host, port := authority, ""
+	if i := strings.LastIndexByte(authority, ':'); i > strings.LastIndexByte(authority, ']') {
+		host, port = authority[:i], authority[i+1:]
+	}
+	if port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return false
+		}
+	}
+
+	if inner, ok := strings.CutPrefix(host, "["); ok {
+		inner, ok = strings.CutSuffix(inner, "]")
+		addr, err := netip.ParseAddr(inner)
+		// Zones can contain any characters, and have no meaning to other machines.
+		return ok && err == nil && addr.Is6() && addr.Zone() == ""
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Is4()
+	}
+	return IsDomainName(host)
 }
 
 // normaliseHost converts a Host header or SNI server name to the form routes are looked up by:

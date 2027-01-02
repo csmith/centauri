@@ -11,8 +11,9 @@
 - Changing `ACME_DIRECTORY` now replaces certificates from the old directory
 - Warnings about failed upstream requests now include the route, the upstream
   and the reason for the failure
-- Requests with malformed targets are now rejected with a 400 error. Some could
-  make an upstream serve a virtual host that Centauri doesn't route to
+- Requests with malformed targets or hosts are now rejected with a 400 error.
+  Some could make an upstream serve a virtual host that Centauri doesn't route
+  to, or generate links to another site
 - Certificates lasting around a day are now renewed earlier when the ACME server
   doesn't give a renewal time, so they don't expire first
 - The version is now logged at startup

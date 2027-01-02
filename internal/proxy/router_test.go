@@ -62,6 +62,7 @@ func Test_HttpRedirector_ErrorsIfHostIsInvalid(t *testing.T) {
 		"127.0.0.1:80",
 		"[::1]",
 		"[::1]:80",
+		"example.com:80,evil.example",
 		"invalid-.example.com",
 		"invalid.-example.com",
 		"invalid..example.com",
@@ -284,7 +285,7 @@ func Test_Manager_Decide(t *testing.T) {
 		},
 		{
 			host:    "",
-			outcome: OutcomeUnrouted,
+			outcome: OutcomeMalformed,
 		},
 		{
 			host:    "empty.example.com",
@@ -356,6 +357,87 @@ func Test_Manager_Decide_usesFallbackForUnknownHosts(t *testing.T) {
 		decision := manager.Decide(request)
 		assert.Equal(t, OutcomeProxy, decision.Outcome(), host)
 		assert.Equal(t, fallback, decision.Route(), host)
+	}
+}
+
+func Test_Manager_Decide_refusesMalformedHosts(t *testing.T) {
+	route := &Route{
+		Domains: []string{"primary.example.com", "example.com"},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+		RedirectToPrimary: true,
+	}
+	manager := newTestManager(t, route, route)
+
+	for _, host := range malformedHosts {
+		t.Run(host, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			request.Host = host
+
+			decision := manager.Decide(request)
+			assert.Equal(t, OutcomeMalformed, decision.Outcome())
+			assert.Nil(t, decision.Route())
+			assert.Empty(t, decision.Host())
+			assert.Empty(t, decision.Upstream())
+			assert.Empty(t, decision.RedirectURL())
+		})
+	}
+}
+
+var malformedHosts = []string{
+	"",
+	":443",
+	"example.com:443,evil.example",
+	"example.com:443, evil.example",
+	"example.com,evil.example",
+	"example.com:443:443",
+	"example.com:443/x",
+	"example.com:https",
+	"example.com:+443",
+	"example.com:-1",
+	"example.com:65536",
+	"example.com:443 ",
+	" example.com",
+	"example.com..",
+	"user@example.com",
+	"example.com/x",
+	"example.com?x",
+	"example.com#x",
+	"example.com\\x",
+	"example.com%2cevil.example",
+	"exämple.com",
+	"[example.com]",
+	"[example.com]:443",
+	"[127.0.0.1]",
+	"127.0.0.1,evil.example",
+	"::1",
+	"[::1",
+	"::1]",
+	"[]",
+	"[::1]evil.example",
+	"[::1]evil.example:443",
+	"[::1]:443,evil.example",
+	"[::1%eth0]",
+	"[::1%,evil.example]:443",
+}
+
+func Test_validAuthority_acceptsValidHosts(t *testing.T) {
+	for _, host := range []string{
+		"example.com",
+		"Example.COM.:8443",
+		"example.com:",
+		"example.com:65535",
+		"_service.example.com",
+		"xn--exmple-cua.com",
+		"localhost",
+		"127.0.0.1",
+		"127.0.0.1:8080",
+		"[::1]",
+		"[2001:DB8::1]:8443",
+		"[::ffff:127.0.0.1]:443",
+	} {
+		assert.True(t, validAuthority(host), host)
 	}
 }
 
@@ -459,6 +541,25 @@ func Test_Router_passesUnroutedRequestsToUnroutedHandler(t *testing.T) {
 		require.NotNil(t, unrouted.request, target)
 		assert.Equal(t, OutcomeUnrouted, DecisionFromContext(unrouted.request.Context()).Outcome(), target)
 	}
+}
+
+func Test_Router_refusesMalformedHosts(t *testing.T) {
+	route := &Route{
+		Domains: []string{"example.com"},
+		Upstreams: []Upstream{
+			{Host: "upstream:8080"},
+		},
+	}
+	next, unrouted := &recordingHandler{}, &recordingHandler{}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	request.Host = "example.com:443,evil.example"
+
+	writer := httptest.NewRecorder()
+	NewRouter(newTestManager(t, route, route), next, unrouted).ServeHTTP(writer, request)
+
+	assert.Equal(t, http.StatusBadRequest, writer.Code)
+	assert.Nil(t, next.request)
+	assert.Nil(t, unrouted.request)
 }
 
 func Test_Router_redirectsToPrimaryWithoutModifyingRequest(t *testing.T) {

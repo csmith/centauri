@@ -412,6 +412,65 @@ func Test_Context_CreateProxy_sendsOnlySafeTargetsToUpstream(t *testing.T) {
 	}
 }
 
+func Test_Context_CreateProxy_validatesHosts(t *testing.T) {
+	tests := []struct {
+		host   string
+		status int
+	}{
+		{"Example.COM.:8443", http.StatusOK},
+		{"[::1]:8443", http.StatusOK},
+		{"example.com:443,evil.example", http.StatusBadRequest},
+		{"unknown.example:443,evil.example", http.StatusBadRequest},
+	}
+	for _, protocol := range []string{"HTTP/1.1", "HTTP/2.0"} {
+		for _, tt := range tests {
+			t.Run(protocol+" "+tt.host, func(t *testing.T) {
+				type hosts struct{ host, forwarded string }
+				received := make(chan hosts, 2)
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					received <- hosts{r.Host, r.Header.Get("X-Forwarded-Host")}
+				}))
+				defer upstream.Close()
+
+				var blocked atomic.Int32
+				route := &proxy.Route{
+					Domains: []string{"example.com"},
+					Upstreams: []proxy.Upstream{
+						{Host: upstream.Listener.Addr().String()},
+					},
+					ErrorMappings: []proxy.ErrorMapping{
+						{Status: http.StatusBadRequest, Upstream: upstream.Listener.Addr().String()},
+					},
+				}
+				fc := newTestContext(t)
+				fc.Manager.SetRoutes(t.Context(), []*proxy.Route{route}, route)
+				fc.Rewriter = proxy.NewRewriter(nil, func(proxy.BlockReason) { blocked.Add(1) })
+
+				proxyServer := httptest.NewUnstartedServer(fc.createProxy())
+				proxyServer.EnableHTTP2 = protocol == "HTTP/2.0"
+				proxyServer.StartTLS()
+				defer proxyServer.Close()
+
+				request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, proxyServer.URL, nil)
+				require.NoError(t, err)
+				request.Host = tt.host
+				response, err := proxyServer.Client().Do(request)
+				require.NoError(t, err)
+				defer response.Body.Close()
+
+				assert.Equal(t, protocol, response.Proto)
+				assert.Equal(t, tt.status, response.StatusCode)
+				assert.Zero(t, blocked.Load())
+				if tt.status == http.StatusOK {
+					assert.Equal(t, hosts{tt.host, tt.host}, <-received)
+				} else {
+					assert.Empty(t, received)
+				}
+			})
+		}
+	}
+}
+
 func Test_Context_CreateProxy_doesNotUpgradeToH2C(t *testing.T) {
 	proxyServer, headers := newUpgradingProxy(t, "h2c")
 
