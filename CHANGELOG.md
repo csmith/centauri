@@ -16,6 +16,8 @@
 - Certificates lasting around a day are now renewed earlier when the ACME server
   doesn't give a renewal time, so they don't expire first
 - A route's `header` rules now apply to its `redirect-to-primary` redirects
+- Query strings are now passed to upstreams unchanged, even if they contain `;` or
+  an invalid `%` escape
 - Connecting to the network config server now times out after 10 seconds
 
 ## 2.13.0 - 2026-12-18

@@ -92,6 +92,8 @@ func (r *Rewriter) RewriteRequest(p *httputil.ProxyRequest) {
 
 	p.Out.URL.Scheme = "http"
 	p.Out.URL.Host = decision.Upstream().Host
+	// ReverseProxy drops any parameters it can't parse from the outbound query.
+	p.Out.URL.RawQuery = p.In.URL.RawQuery
 }
 
 // RewriteResponse is a httputil.ReverseProxy ModifyResponse hook that applies the request's route,

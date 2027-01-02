@@ -335,6 +335,44 @@ func Test_Rewriter_RewriteResponse_AddsHeaders(t *testing.T) {
 	assert.Equal(t, []string{"test0", "test1", "test2"}, response.Header.Values("X-Test"))
 }
 
+func Test_Rewriter_RewriteRequest_PreservesQuery(t *testing.T) {
+	manager := newTestManager(
+		t,
+		nil,
+		&Route{
+			Domains: []string{"example.com"},
+			Upstreams: []Upstream{
+				{Host: "upstream:8080"},
+			},
+		},
+	)
+
+	for _, query := range []string{"p=repo.git;a=summary", "z=1;y=2&b=3&a=4", "z=1&a=50%&m=3", "b&a=%zz"} {
+		t.Run(query, func(t *testing.T) {
+			var received string
+			reverseProxy := &httputil.ReverseProxy{
+				Rewrite: NewRewriter(nil, nil).RewriteRequest,
+				Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
+					received = request.URL.RawQuery
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     make(http.Header),
+						Body:       http.NoBody,
+						Request:    request,
+					}, nil
+				}),
+			}
+
+			NewRouter(manager, reverseProxy, http.NotFoundHandler()).ServeHTTP(
+				httptest.NewRecorder(),
+				httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/?"+query, nil),
+			)
+
+			assert.Equal(t, query, received)
+		})
+	}
+}
+
 func Test_Rewriter_RewriteRequest_UsesUpstreamFromDecision(t *testing.T) {
 	route := &Route{
 		Upstreams: []Upstream{
