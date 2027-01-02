@@ -39,13 +39,13 @@ func (s *Details) ValidFor(period time.Duration) bool {
 	return s.NotAfter.After(time.Now().Add(period))
 }
 
-// minRenewalMargin is at least two intervals between certificate checks, so that a certificate can't expire between
-// one check and the next.
-const minRenewalMargin = 24 * time.Hour
+// minRenewalMargin is the 12 hours between certificate checks, plus time to obtain a new certificate, so that a
+// certificate can't expire between one check and the next.
+const minRenewalMargin = 13 * time.Hour
 
 // ShouldRenew indicates whether we should renew the certificate. If the ACME server supports ARI we'll always defer
 // to that for renewal state, otherwise certificates are renewed once a third or less of their lifetime remains, or
-// a day if that's longer.
+// minRenewalMargin if that's longer. New certificates are never due for renewal, however short their lifetime.
 func (s *Details) ShouldRenew() bool {
 	if !s.AriRenewalTime.IsZero() {
 		return time.Now().After(s.AriRenewalTime)
@@ -65,7 +65,7 @@ func (s *Details) ShouldRenew() bool {
 		lifetime = cert.NotAfter.Sub(cert.NotBefore)
 	}
 
-	return !s.ValidFor(max(lifetime/3, minRenewalMargin))
+	return !s.ValidFor(max(lifetime/3, min(minRenewalMargin, lifetime/10*9)))
 }
 
 // HasStapleFor indicates whether the OCSP staple covers the entirety of the given period.

@@ -13,8 +13,8 @@
   and the reason for the failure
 - Requests with malformed targets are now rejected with a 400 error. Some could
   make an upstream serve a virtual host that Centauri doesn't route to
-- Certificates lasting less than three days are now renewed with a day left when
-  the ACME server doesn't give a renewal time, so they don't expire first
+- Certificates lasting around a day are now renewed earlier when the ACME server
+  doesn't give a renewal time, so they don't expire first
 
 ## 2.13.0 - 2026-12-18
 

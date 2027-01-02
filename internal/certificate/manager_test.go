@@ -4,8 +4,10 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-acme/lego/v5/certcrypto"
@@ -465,6 +467,89 @@ func Test_Manager_GetCertificate_obtainsCertificateIfARISaysRenew(t *testing.T) 
 	assert.Equal(t, cert, store.savedCert, "should save new cert")
 	assert.Equal(t, "example.com", supplier.subject)
 	assert.Equal(t, []string{"example.net"}, supplier.altNames)
+}
+
+// issuingSupplier takes 30 seconds to issue each certificate, and doesn't support ARI.
+type issuingSupplier struct {
+	fakeSupplier
+	lifetime time.Duration
+	issued   []*Details
+}
+
+func (i *issuingSupplier) GetCertificate(
+	_ context.Context,
+	subject string,
+	altNames []string,
+	_ bool,
+) (*Details, error) {
+	time.Sleep(30 * time.Second)
+	cert := &Details{
+		Subject:        subject,
+		AltNames:       altNames,
+		NotBefore:      time.Now(),
+		NotAfter:       time.Now().Add(i.lifetime),
+		Certificate:    certPem,
+		PrivateKey:     keyPem,
+		requiresStaple: &fs,
+	}
+	i.issued = append(i.issued, cert)
+	return cert, nil
+}
+
+func (i *issuingSupplier) UpdateRenewalInfo(_ context.Context, cert *Details) error {
+	cert.AriNextUpdate = cert.NotAfter
+	return nil
+}
+
+func Test_Manager_GetCertificate_renewsShortLivedCertificatesOnceBeforeExpiry(t *testing.T) {
+	const checkInterval = 12 * time.Hour
+	for _, hours := range []int{14, 16, 20, 24, 30, 37, 48, 72} {
+		lifetime := time.Duration(hours) * time.Hour
+		t.Run(lifetime.String(), func(t *testing.T) {
+			// Routes can be added at any point between two checks.
+			for untilCheck := time.Hour; untilCheck <= checkInterval; untilCheck += time.Hour {
+				synctest.Test(t, func(t *testing.T) {
+					store, err := NewStore(filepath.Join(t.TempDir(), "certs.json"))
+					require.NoError(t, err)
+					supplier := &issuingSupplier{lifetime: lifetime}
+					manager := NewManager(
+						store,
+						map[string]Supplier{
+							"test": supplier,
+						},
+						[][]string{
+							{"test"},
+						},
+						false,
+					)
+
+					// Several routes can share a certificate, so each check can look it up more than once.
+					check := func() {
+						before := len(supplier.issued)
+						for range 3 {
+							_, err := manager.GetCertificate(t.Context(), "test", "*.example.com", nil)
+							require.NoError(t, err)
+						}
+						require.LessOrEqual(t, len(supplier.issued), before+1, "renewed more than once in a check")
+					}
+
+					start := time.Now()
+					check()
+					for due := untilCheck; due < 7*24*time.Hour; due += checkInterval {
+						time.Sleep(time.Until(start.Add(due)))
+						previous := supplier.issued[len(supplier.issued)-1]
+						check()
+						require.True(
+							t,
+							previous.ValidFor(0),
+							"expired before it was replaced, added %s before check",
+							untilCheck,
+						)
+					}
+				})
+			}
+		})
+	}
 }
 
 func Test_Manager_GetCertificate_checksDirectory(t *testing.T) {
