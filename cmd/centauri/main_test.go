@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -1043,6 +1044,94 @@ func Test_Run_ClosesIdleConnections(t *testing.T) {
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
 	_, err = reader.ReadByte()
 	assert.ErrorIs(t, err, io.EOF)
+}
+
+func Test_buildVersion(t *testing.T) {
+	const revision = "0123456789abcdef0123456789abcdef01234567"
+	tests := []struct {
+		name     string
+		version  string
+		revision string
+		modified bool
+		expected string
+	}{
+		{
+			name:     "release",
+			version:  "v2.14.0",
+			revision: revision,
+			expected: "v2.14.0",
+		},
+		{
+			name:     "release without vcs info",
+			version:  "v2.14.0",
+			expected: "v2.14.0",
+		},
+		{
+			name:     "pre-release",
+			version:  "v2.14.0-rc.1",
+			revision: revision,
+			expected: "v2.14.0-rc.1",
+		},
+		{
+			name:     "commit after release",
+			version:  "v2.14.1-0.20270102030405-0123456789ab",
+			revision: revision,
+			expected: revision,
+		},
+		{
+			name:     "commit after pre-release",
+			version:  "v2.14.0-rc.1.0.20270102030405-0123456789ab",
+			revision: revision,
+			expected: revision,
+		},
+		{
+			name:     "commit without earlier release",
+			version:  "v2.0.0-20270102030405-0123456789ab",
+			revision: revision,
+			expected: revision,
+		},
+		{
+			name:     "dirty release",
+			version:  "v2.14.0+dirty",
+			revision: revision,
+			modified: true,
+			expected: revision,
+		},
+		{
+			name:     "devel",
+			version:  "(devel)",
+			revision: revision,
+			expected: revision,
+		},
+		{
+			name:     "devel without vcs info",
+			version:  "(devel)",
+			expected: "unknown",
+		},
+		{
+			name:     "pseudo-version without vcs info",
+			version:  "v2.14.1-0.20270102030405-0123456789ab",
+			expected: "unknown",
+		},
+		{
+			name:     "no info",
+			expected: "unknown",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info := &debug.BuildInfo{}
+			info.Main.Version = tt.version
+			if tt.revision != "" {
+				info.Settings = []debug.BuildSetting{
+					{Key: "vcs.revision", Value: tt.revision},
+					{Key: "vcs.modified", Value: strconv.FormatBool(tt.modified)},
+				}
+			}
+			assert.Equal(t, tt.expected, buildVersion(info))
+		})
+	}
 }
 
 func runTest(signalChan <-chan os.Signal, cfg map[string]string) error {

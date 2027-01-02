@@ -15,6 +15,7 @@
   make an upstream serve a virtual host that Centauri doesn't route to
 - Certificates lasting around a day are now renewed earlier when the ACME server
   doesn't give a renewal time, so they don't expire first
+- The version is now logged at startup
 - A route's `header` rules now apply to its `redirect-to-primary` redirects
 - Query parameters containing `;` or an invalid `%` escape are now passed to
   upstreams

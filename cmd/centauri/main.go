@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
+	"runtime/debug"
 	"runtime/pprof"
 	"slices"
 	"strings"
@@ -169,6 +171,7 @@ func main() {
 func run(args []string, signalChan <-chan os.Signal) error {
 	envflag.Parse(envflag.WithArguments(args))
 	initLogging()
+	slog.Info("Starting centauri", "version", version())
 
 	if *debugCpuProfile != "" {
 		slog.Warn("Running with CPU profiling. This will heavily impact performance.", "target", *debugCpuProfile)
@@ -303,6 +306,34 @@ func initLogging() {
 			"lego",
 		),
 	)
+}
+
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		return buildVersion(info)
+	}
+	return "unknown"
+}
+
+// pseudoVersion matches the versions Go generates for commits that aren't tagged.
+var pseudoVersion = regexp.MustCompile(`^v\d+\.(0\.0-|\d+\.\d+-([^+]*\.)?0\.)\d{14}-[0-9a-f]{12}$`)
+
+// buildVersion returns the release tag for unmodified builds of a release, or the commit hash for others.
+func buildVersion(info *debug.BuildInfo) string {
+	settings := make(map[string]string)
+	for _, setting := range info.Settings {
+		settings[setting.Key] = setting.Value
+	}
+
+	version := info.Main.Version
+	dirty := settings["vcs.modified"] == "true" || strings.HasSuffix(version, "+dirty")
+	if strings.HasPrefix(version, "v") && !dirty && !pseudoVersion.MatchString(version) {
+		return version
+	}
+	if revision := settings["vcs.revision"]; revision != "" {
+		return revision
+	}
+	return "unknown"
 }
 
 func createFrontend(name string) (frontend.Frontend, error) {
