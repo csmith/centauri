@@ -187,10 +187,10 @@ A full route config may look something like this:
 
 ```
 # This route will answer requests made to `example.com` or `www.example.com`.
-# They will be proxied to `server1:8080`, with an extra `X-Via: Centauri`
-# header sent to the upstream. In the response to the client, the `Server`
-# header will be removed, and the `Strict-Transport-Security` header will be
-# set to `max-age=15768000` if the upstream didn't set it.
+# They will be proxied to `server1:8080`. In the response to the client, the
+# `Server` header will be removed, the `Strict-Transport-Security` header will
+# be set to `max-age=15768000` if the upstream didn't set it, and an extra
+# `X-Via: Centauri` header will be added.
 route example.com www.example.com
     upstream server1:8080
     header delete server

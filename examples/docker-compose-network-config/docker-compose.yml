@@ -7,7 +7,7 @@ services:
       - "80:8080"
       - "443:8443"
     volumes:
-      - "./data:/data"
+      - "data:/data"
     networks:
       - "centauri"
       - "default"
@@ -41,7 +41,11 @@ services:
       # modify headers for every route served by Centauri.
       ROUTE_EXTRAS: |
         header default My-Custom-Header Hello from confd
-        header remove Secret-Header
+        header delete Secret-Header
+
+volumes:
+  # Volume to hold Centauri's certificates and ACME account.
+  data:
 
 networks:
   # Create a network that other containers can be joined to expose them to Centauri.

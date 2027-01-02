@@ -6,7 +6,7 @@ Centauri's git repo includes a number of examples:
 
 A simple Docker Compose file that defines Centauri and a target service.
 The Centauri config file is stored on disk and bind mounted in, and
-a "data" directory from disk is bind mounted for Centauri's data.
+a Docker volume is used for Centauri's data.
 
 ## [docker-compose-dotege](https://github.com/csmith/centauri/tree/master/examples/docker-compose-dotege)
 

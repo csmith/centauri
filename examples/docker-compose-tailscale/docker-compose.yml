@@ -3,7 +3,7 @@ services:
     image: "ghcr.io/csmith/centauri"
     restart: "always"
     volumes:
-      - "./ts-data:/data"
+      - "ts-data:/data"
       - "./centauri.conf:/centauri.conf"
     environment:
       # Configure Centauri to use Tailscale instead of listening on TCP ports
@@ -22,3 +22,7 @@ services:
   mycontainer:
     image: "nginx"
     restart: "always"
+
+volumes:
+  # Volume to hold Centauri's Tailscale state.
+  ts-data:

@@ -17,7 +17,7 @@ details on disk. These need to be persisted across runs (e.g. by mounting a
 volume into the Docker container).
 
 You can configure the individual paths to these files using the settings:
-    - [`CERTIFICATES_STORE`](#certificate_store),
+    - [`CERTIFICATE_STORE`](#certificate_store),
     - [`USER_DATA`](#user_data), and
     - [`TAILSCALE_DIR`](#tailscale_dir)
 
@@ -61,14 +61,14 @@ services:
     image: "nginx"
     restart: "always"
 
-  volumes:
-    data:
+volumes:
+  data:
 
-  configs:
-    centauri.conf:
-      content: |
-        route subdomain.example.com
-          upstream mycontainer:80
+configs:
+  centauri.conf:
+    content: |
+      route subdomain.example.com
+        upstream mycontainer:80
 ```
 
 ## General configuration options
@@ -218,8 +218,8 @@ Configures the amount of detail Centauri should output.
 
 ### `LOG_FORMAT`
 
-- **Default**: `TEXT`
-- **Options**: `TEXT`, `JSON`
+- **Default**: `text`
+- **Options**: `text`, `json`
 
 Configures the output format for Centauri's logs.
 

@@ -6,8 +6,8 @@ services:
       - "80:8080"
       - "443:8443"
     volumes:
-      # Persistent directory for storing ACME credentials
-      - "./data:/data"
+      # Persistent volume for storing ACME credentials
+      - "data:/data"
     networks:
       - "default"
       - "redis"
@@ -57,6 +57,9 @@ services:
   mycontainer:
     image: "nginx"
     restart: "always"
+
+volumes:
+  data:
 
 networks:
   redis:

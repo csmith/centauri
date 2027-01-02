@@ -7,7 +7,7 @@ services:
       - "443:8443"
     volumes:
       - "./centauri.conf:/centauri.conf:ro"
-      - "./data:/data"
+      - "data:/data"
     environment:
       ACME_EMAIL: "you@example.com"
 
@@ -24,3 +24,7 @@ services:
   mycontainer:
     image: "nginx"
     restart: "always"
+
+volumes:
+  # Volume to hold Centauri's certificates and ACME account.
+  data:
